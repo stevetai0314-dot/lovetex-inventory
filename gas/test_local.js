@@ -17,6 +17,7 @@ class Sheet {
     this.rows = rows.map(r => [...r]);
     this.maxRows = maxRows;
     this.formats = {};
+    this.typedCols = [];
     this.setValuesCalls = 0;
   }
   getLastRow() {
@@ -47,6 +48,8 @@ class Sheet {
         return range;
       },
       setNumberFormat(f) {
+        // Google 表格（Table）裡有指定類型的欄，真的試算表不准改數字格式
+        for (let j = 0; j < nc; j++) if (sh.typedCols.includes(col + j)) throw new Error('無法設定類型欄的數字格式');
         for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) sh.formats[`${row + i},${col + j}`] = f;
         return range;
       },
@@ -65,7 +68,7 @@ class Sheet {
 
 function load(sheets, { lockFails = false, brokenSpreadsheet = false } = {}) {
   const lock = { held: false, released: 0 };
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ console: { warn() {} },
     SpreadsheetApp: {
       getActiveSpreadsheet() {
         if (brokenSpreadsheet) throw new Error('服務無法使用');
@@ -190,6 +193,16 @@ test('文字欄設成純文字，避免儲區 1-2 被試算表改成日期', () 
   const sh = new Sheet([HEADERS]);
   load({ 盤點紀錄: sh }).post(payload());
   for (const c of [1, 2, 3, 4]) assert.equal(sh.formats[`2,${c}`], '@');
+});
+
+test('正式表的盤點時間是表格的類型欄，不能改格式：照樣要寫得進去', () => {
+  for (const typed of [[10], [1, 2, 3, 4, 10, 11]]) {
+    const sh = new Sheet([OLD_HEADERS, OLD_ROW], 2);
+    sh.typedCols = typed;
+    assert.deepEqual(load({ 盤點紀錄: sh }).post(payload()), { ok: true, rows: 2 });
+    assert.equal(sh.rows[2][9].toISOString(), '2026-12-17T01:00:00.000Z');
+    assert.equal(sh.rows[3][11], 'id-1');
+  }
 });
 
 test('options 回傳四份清單，去空白、去重複、不含標題列', () => {

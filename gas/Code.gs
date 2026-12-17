@@ -127,13 +127,24 @@ function saveRecords_(payload) {
     const lack = first + rows.length - 1 - sh.getMaxRows();
     if (lack > 0) sh.insertRowsAfter(sh.getMaxRows(), lack);
     // 規格/顏色/儲區/盤點員固定為純文字，否則像「1-2」會被改成日期
-    sh.getRange(first, 1, rows.length, 4).setNumberFormat('@');
-    sh.getRange(first, 10, rows.length, 2).setNumberFormat('yyyy/m/d hh:mm:ss');
+    tryFormat_(sh.getRange(first, 1, rows.length, 4), '@');
+    // 盤點時間（第 10 欄）在正式表是「表格」的日期類型欄，改格式會出錯，所以不碰
+    tryFormat_(sh.getRange(first, 11, rows.length, 1), 'yyyy/m/d hh:mm:ss');
     sh.getRange(first, 1, rows.length, HEADERS.length).setValues(rows);
     SpreadsheetApp.flush();
     return { ok: true, rows: rows.length };
   } finally {
     lock.releaseLock();
+  }
+}
+
+// 格式只影響顯示：設不了就算了，不能因此讓資料寫不進去
+function tryFormat_(range, format) {
+  try {
+    range.setNumberFormat(format);
+    SpreadsheetApp.flush();   // 讓錯誤在這裡就發生，不要拖到寫資料時
+  } catch (err) {
+    console.warn('設定格式失敗：' + err.message);
   }
 }
 
