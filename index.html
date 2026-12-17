@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d6efd">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>盤點系統</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --primary: #0d6efd; --success: #198754; --danger: #dc3545; --warning: #ffc107;
+    --bg: #f5f5f5; --card: #fff; --text: #1a1a1a; --muted: #666; --border: #d9d9d9;
+  }
+  [data-theme="dark"] {
+    --primary: #4dabf7; --success: #40c997;
+    --bg: #0a0a0a; --card: #1a1a1a; --text: #f0f0f0; --muted: #aaa; --border: #333;
+  }
+  html, body { margin: 0; padding: 0; overflow-x: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+    font-size: 17px; line-height: 1.5; background: var(--bg); color: var(--text);
+    padding-bottom: 180px;
+  }
+
+  /* 頂部 */
+  .header {
+    position: sticky; top: 0; z-index: 100; background: var(--card);
+    border-bottom: 2px solid var(--primary); padding: 10px 12px;
+    display: flex; align-items: center; gap: 8px; box-shadow: 0 2px 6px rgba(0,0,0,.08);
+  }
+  .header h1 { flex: 1; margin: 0; font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .icon-btn { font-size: 18px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); }
+  .sync {
+    display: flex; align-items: center; gap: 6px; font-size: 13px; padding: 5px 10px;
+    border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--text); white-space: nowrap;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--success); flex: none; }
+  .sync.pending .dot { background: var(--warning); }
+  .sync.offline .dot { background: var(--danger); }
+  .sync.syncing .dot { animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+
+  .offline-banner { display: none; background: #fff3cd; color: #664d03; padding: 8px 14px; font-size: 14px; border-bottom: 1px solid #ffe69c; }
+  body.is-offline .offline-banner { display: block; }
+
+  /* 區塊 */
+  .section { background: var(--card); padding: 16px; border-bottom: 1px solid var(--border); }
+  .section-title { font-size: 14px; font-weight: 700; color: var(--muted); margin: 0 0 12px; letter-spacing: .5px; }
+  .field { margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  .field label { display: block; font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+  .required::after { content: " *"; color: var(--danger); }
+  .input {
+    width: 100%; padding: 12px; font-size: 17px; border: 1px solid var(--border);
+    border-radius: 8px; background: var(--card); color: var(--text);
+  }
+  .input:focus, .qty input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(13,110,253,.15); }
+  .invalid { border-color: var(--danger) !important; background: #fff0f0 !important; }
+  [data-theme="dark"] .invalid { background: #3a1a1a !important; }
+
+  /* 下拉 */
+  .search { position: relative; }
+  .dropdown {
+    position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; display: none;
+    max-height: 260px; overflow-y: auto; background: var(--card); border: 1px solid var(--border);
+    border-top: none; border-radius: 0 0 8px 8px; box-shadow: 0 4px 10px rgba(0,0,0,.15);
+  }
+  .dropdown.show { display: block; }
+  .dropdown div { padding: 12px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .dropdown div:last-child { border-bottom: none; }
+  .dropdown div:active { background: var(--primary); color: #fff; }
+
+  /* 明細卡 */
+  .details { padding: 14px; }
+  .card {
+    position: relative; background: var(--card); border-radius: 10px; padding: 14px; margin-bottom: 12px;
+    border-left: 4px solid var(--success); box-shadow: 0 1px 4px rgba(0,0,0,.08);
+  }
+  .card-no { font-size: 14px; font-weight: 700; color: var(--muted); margin-bottom: 10px; }
+  .btn-del { position: absolute; top: 10px; right: 10px; background: var(--danger); color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 14px; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .row2 .field { margin-bottom: 0; }
+  .qty {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px;
+    border: 2px dashed var(--warning); border-radius: 8px; background: #fffbf0;
+  }
+  [data-theme="dark"] .qty { background: #2a2a1a; border-color: #555533; }
+  .qty label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .qty input {
+    width: 100%; padding: 10px; font-size: 20px; font-weight: 700; text-align: center;
+    border: 1px solid var(--warning); border-radius: 6px; background: var(--card); color: var(--text);
+  }
+  .total { background: var(--primary); color: #fff; border-radius: 6px; display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 64px; }
+  .total small { font-size: 12px; opacity: .9; }
+  .total b { font-size: 24px; }
+
+  /* 底部 */
+  .footer {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 99; background: var(--card);
+    border-top: 2px solid var(--primary); padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    display: grid; gap: 8px; box-shadow: 0 -2px 6px rgba(0,0,0,.08);
+  }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat { text-align: center; border: 1px solid var(--primary); border-radius: 8px; padding: 4px; background: #f0f8ff; }
+  [data-theme="dark"] .stat { background: #0a1f3a; }
+  .stat small { display: block; font-size: 12px; color: var(--muted); }
+  .stat b { font-size: 20px; color: var(--primary); }
+  .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn { border: none; border-radius: 8px; padding: 14px; font-size: 17px; font-weight: 700; color: #fff; }
+  .btn-add { background: var(--success); }
+  .btn-submit { background: var(--primary); }
+  .btn:active, .icon-btn:active, .btn-del:active { transform: scale(.97); }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 190px; transform: translateX(-50%); z-index: 2000;
+    background: rgba(0,0,0,.85); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 15px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 90%; text-align: center; white-space: pre-line;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1 data-i18n="app_title">📋 盤點系統</h1>
+  <button id="syncPill" class="sync" type="button"><span class="dot"></span><span id="syncText"></span></button>
+  <button id="langBtn" class="icon-btn" type="button">🇻🇳</button>
+  <button id="themeBtn" class="icon-btn" type="button">🌙</button>
+</div>
+<div class="offline-banner" data-i18n="banner_offline"></div>
+
+<div class="section">
+  <div class="section-title" data-i18n="section_basic">基本資訊</div>
+  <div class="field">
+    <label class="required" data-i18n="label_area">儲區</label>
+    <div class="search">
+      <input id="area" class="input" data-list="area" data-i18n-ph="ph_area" autocomplete="off">
+      <div class="dropdown"></div>
+    </div>
+  </div>
+  <div class="field">
+    <label class="required" data-i18n="label_staff">盤點員</label>
+    <div class="search">
+      <input id="staff" class="input" data-list="staff" data-i18n-ph="ph_staff" autocomplete="off">
+      <div class="dropdown"></div>
+    </div>
+  </div>
+</div>
+
+<div class="details">
+  <div class="section-title" data-i18n="section_detail">盤點詳情</div>
+  <div id="cards"></div>
+</div>
+
+<div class="footer">
+  <div class="stats">
+    <div class="stat"><small data-i18n="label_item_count">項目數</small><b id="statItems">0</b></div>
+    <div class="stat"><small data-i18n="label_total_rolls">總卷數</small><b id="statRolls">0</b></div>
+  </div>
+  <div class="btns">
+    <button id="btnAdd" class="btn btn-add" type="button" data-i18n="btn_add">➕ 新增項目</button>
+    <button id="btnSubmit" class="btn btn-submit" type="button" data-i18n="btn_submit">✅ 提交</button>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<template id="tplCard">
+  <div class="card">
+    <button class="btn-del" type="button" data-i18n="btn_delete">🗑️ 刪</button>
+    <div class="card-no"></div>
+    <div class="row2">
+      <div class="field">
+        <label class="required" data-i18n="label_spec">規格</label>
+        <div class="search">
+          <input class="input spec" data-list="spec" data-i18n-ph="ph_select" autocomplete="off">
+          <div class="dropdown"></div>
+        </div>
+      </div>
+      <div class="field">
+        <label class="required" data-i18n="label_color">顏色</label>
+        <div class="search">
+          <input class="input color" data-list="color" data-i18n-ph="ph_select" autocomplete="off">
+          <div class="dropdown"></div>
+        </div>
+      </div>
+    </div>
+    <div class="qty">
+      <div><label class="required" data-i18n="label_pcs">每棧板卷數</label><input class="num pcs" type="number" min="0" inputmode="numeric" pattern="[0-9]*"></div>
+      <div><label class="required" data-i18n="label_pallet">棧板數</label><input class="num pallet" type="number" min="0" inputmode="numeric" pattern="[0-9]*"></div>
+      <div><label data-i18n="label_rem">餘數</label><input class="num rem" type="number" min="0" inputmode="numeric" pattern="[0-9]*"></div>
+      <div class="total"><small data-i18n="label_total">總卷數</small><b class="sum">0</b></div>
+    </div>
+  </div>
+</template>
+
+<script>
+/* ========= 設定：改成你的 Apps Script 部署網址 ========= */
+const API_URL = 'https://script.google.com/macros/s/XXXXXXXXXXXX/exec';
+/* ===================================================== */
+
+const T = {
+  zh: {
+    app_title: '📋 盤點系統', section_basic: '基本資訊', section_detail: '盤點詳情',
+    label_area: '儲區', label_staff: '盤點員', label_spec: '規格', label_color: '顏色',
+    label_pcs: '每棧板卷數', label_pallet: '棧板數', label_rem: '餘數', label_total: '總卷數',
+    label_item_count: '項目數', label_total_rolls: '總卷數',
+    btn_add: '➕ 新增項目', btn_submit: '✅ 提交', btn_delete: '🗑️ 刪',
+    ph_area: '選擇儲區...', ph_staff: '選擇盤點員...', ph_select: '選擇...',
+    msg_at_least_one: '至少保留一項！',
+    msg_required_fields: '請填寫儲區和盤點員！',
+    msg_missing_fields: '缺少必填欄位',
+    msg_not_in_list: '以下內容不在清單中，確定要提交嗎？',
+    msg_confirm_delete: '確定刪除這一項？',
+    msg_queued: '✅ 已儲存，上傳中…',
+    msg_saved_offline: '📴 目前沒網路\n已存在手機，有網路會自動上傳',
+    msg_uploaded: '✅ 已上傳 {n} 筆',
+    msg_upload_error: '⚠️ 上傳失敗：',
+    msg_draft_restored: '已還原上次未提交的資料',
+    msg_storage_fail: '⚠️ 此瀏覽器無法在手機存資料，未上傳前請勿關閉頁面！',
+    status_synced: '已同步', status_pending: '待上傳', status_syncing: '上傳中', status_offline: '離線',
+    banner_offline: '📴 目前離線：資料會先存在手機，有網路後自動上傳。',
+    lang_toggle: '🇻🇳'
+  },
+  vi: {
+    app_title: '📋 Kiểm Kho', section_basic: 'Thông Tin Cơ Bản', section_detail: 'Chi Tiết Kiểm Kho',
+    label_area: 'Khu Vực', label_staff: 'Nhân Viên Kiểm', label_spec: 'Quy Cách', label_color: 'Màu Sắc',
+    label_pcs: 'Cuộn/Pallet', label_pallet: 'Số Pallet', label_rem: 'Số Dư', label_total: 'Tổng Cuộn',
+    label_item_count: 'Số Mục', label_total_rolls: 'Tổng Cuộn',
+    btn_add: '➕ Thêm Mục', btn_submit: '✅ Gửi', btn_delete: '🗑️ Xóa',
+    ph_area: 'Chọn khu vực...', ph_staff: 'Chọn nhân viên...', ph_select: 'Chọn...',
+    msg_at_least_one: 'Phải giữ lại ít nhất một mục!',
+    msg_required_fields: 'Vui lòng điền khu vực và nhân viên kiểm!',
+    msg_missing_fields: 'Thiếu trường bắt buộc',
+    msg_not_in_list: 'Các giá trị sau không có trong danh sách, vẫn gửi?',
+    msg_confirm_delete: 'Xóa mục này?',
+    msg_queued: '✅ Đã lưu, đang tải lên…',
+    msg_saved_offline: '📴 Đang mất mạng\nĐã lưu trên máy, có mạng sẽ tự tải lên',
+    msg_uploaded: '✅ Đã tải lên {n} phiếu',
+    msg_upload_error: '⚠️ Tải lên thất bại: ',
+    msg_draft_restored: 'Đã khôi phục dữ liệu chưa gửi',
+    msg_storage_fail: '⚠️ Trình duyệt không lưu được dữ liệu, đừng đóng trang khi chưa tải lên!',
+    status_synced: 'Đã đồng bộ', status_pending: 'Chờ gửi', status_syncing: 'Đang gửi', status_offline: 'Mất mạng',
+    banner_offline: '📴 Đang mất mạng: dữ liệu được lưu trên máy và tự tải lên khi có mạng.',
+    lang_toggle: '🇹🇼'
+  }
+};
+
+/* ---------- 本機儲存（失敗時退回記憶體） ---------- */
+const K = { opts: 'inv_opts', queue: 'inv_queue', draft: 'inv_draft', lang: 'inv_lang', theme: 'inv_theme' };
+let storageOK = true, memQueue = null;
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
+const loadQueue = () => memQueue || LS.get(K.queue, []);
+function saveQueue(q) {
+  if (LS.set(K.queue, q)) { memQueue = null; return; }
+  memQueue = q;
+  if (storageOK) { storageOK = false; alert(t('msg_storage_fail')); }
+}
+
+/* ---------- 狀態 ---------- */
+let lang = LS.get(K.lang, 'zh');
+let theme = LS.get(K.theme, 'light');
+let options = LS.get(K.opts, { area: [], staff: [], spec: [], color: [] });
+let syncing = false, netDown = false;
+
+const $ = id => document.getElementById(id);
+const t = k => ((T[lang] || {})[k] ?? T.zh[k] ?? k);
+const itemLabel = n => lang === 'vi' ? `Mục ${n}` : `第 ${n} 項`;
+const cards = () => [...document.querySelectorAll('#cards .card')];
+
+/* ---------- 啟動 ---------- */
+document.addEventListener('DOMContentLoaded', () => {
+  applyTheme();
+  if (!restoreDraft()) addCard();
+  applyLanguage();
+  bindEvents();
+  renderStatus();
+  loadOptions();
+  flushQueue();
+
+  setInterval(() => { if (loadQueue().length) flushQueue(); }, 20000);
+  window.addEventListener('online', () => { netDown = false; renderStatus(); flushQueue(); loadOptions(); });
+  window.addEventListener('offline', renderStatus);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) flushQueue(); });
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+});
+
+/* ---------- API ---------- */
+function fetchWithTimeout(url, opts = {}, ms = 30000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  return fetch(url, { ...opts, signal: ctrl.signal }).finally(() => clearTimeout(timer));
+}
+
+async function loadOptions() {
+  if (!navigator.onLine) return;
+  try {
+    const res = await fetchWithTimeout(API_URL + '?action=options', {}, 15000);
+    const data = await res.json();
+    if (data.ok && data.options) { options = data.options; LS.set(K.opts, options); }
+  } catch (e) { /* 沒網路就用上次快取的清單 */ }
+}
+
+async function sendOne(item) {
+  // text/plain → 不觸發 CORS 預檢，Apps Script 才收得到
+  const res = await fetchWithTimeout(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(item)
+  });
+  const data = await res.json();
+  if (!data.ok) { const err = new Error(data.error || 'server error'); err.server = true; throw err; }
+  return data;
+}
+
+async function flushQueue() {
+  if (syncing || !loadQueue().length) { renderStatus(); return; }
+  syncing = true; renderStatus();
+  let sent = 0;
+  try {
+    while (true) {
+      const q = loadQueue();
+      if (!q.length) break;
+      try {
+        await sendOne(q[0]);
+        saveQueue(loadQueue().filter(x => x.id !== q[0].id));
+        netDown = false; sent++;
+      } catch (e) {
+        if (e.server) toast(t('msg_upload_error') + e.message);  // 伺服器拒收：保留資料，顯示原因
+        else netDown = true;                                      // 網路問題：等下次自動重試
+        break;
+      }
+      renderStatus();
+    }
+  } finally {
+    syncing = false;
+    renderStatus();
+    if (sent) toast(t('msg_uploaded').replace('{n}', sent));
+  }
+}
+
+/* ---------- 狀態列 ---------- */
+function renderStatus() {
+  const n = loadQueue().length;
+  const off = !navigator.onLine || netDown;
+  $('syncPill').className = 'sync' + (off ? ' offline' : n ? ' pending' : '') + (syncing ? ' syncing' : '');
+  $('syncText').textContent =
+    syncing ? `${t('status_syncing')} ${n}` :
+    off ? `${t('status_offline')}${n ? ' · ' + n : ''}` :
+    n ? `${t('status_pending')} ${n}` : t('status_synced');
+  document.body.classList.toggle('is-offline', off);
+}
+
+/* ---------- 事件 ---------- */
+function bindEvents() {
+  $('btnAdd').onclick = () => { const c = addCard(); c.scrollIntoView({ behavior: 'smooth', block: 'start' }); saveDraftSoon(); };
+  $('btnSubmit').onclick = submitForm;
+  $('langBtn').onclick = () => { lang = lang === 'zh' ? 'vi' : 'zh'; LS.set(K.lang, lang); applyLanguage(); renderStatus(); };
+  $('themeBtn').onclick = () => { theme = theme === 'light' ? 'dark' : 'light'; LS.set(K.theme, theme); applyTheme(); };
+  $('syncPill').onclick = () => { netDown = false; flushQueue(); };
+
+  document.addEventListener('input', e => {
+    const el = e.target;
+    el.classList.remove('invalid');
+    if (el.matches('[data-list]')) showDropdown(el);
+    if (el.matches('.num')) calc(el.closest('.card'));
+    saveDraftSoon();
+  });
+  document.addEventListener('focusin', e => { if (e.target.matches('[data-list]')) showDropdown(e.target); });
+  document.addEventListener('click', e => {
+    const item = e.target.closest('.dropdown div');
+    if (item) {
+      const inp = item.parentElement.previousElementSibling;
+      inp.value = item.textContent; inp.classList.remove('invalid');
+      hideDropdowns(); saveDraftSoon(); return;
+    }
+    const del = e.target.closest('.btn-del');
+    if (del) { removeCard(del.closest('.card')); return; }
+    if (!e.target.matches('[data-list]')) hideDropdowns();
+  });
+}
+
+/* ---------- 下拉搜尋 ---------- */
+function showDropdown(inp) {
+  const dd = inp.nextElementSibling;
+  const list = options[inp.dataset.list] || [];
+  const v = inp.value.trim().toLowerCase();
+  hideDropdowns(dd);
+  const hits = (v ? list.filter(o => String(o).toLowerCase().includes(v)) : list).slice(0, 30);
+  if (!hits.length || (hits.length === 1 && String(hits[0]).toLowerCase() === v)) { dd.classList.remove('show'); return; }
+  dd.innerHTML = '';
+  hits.forEach(h => { const d = document.createElement('div'); d.textContent = h; dd.appendChild(d); });
+  dd.classList.add('show');
+}
+function hideDropdowns(except) {
+  document.querySelectorAll('.dropdown.show').forEach(d => { if (d !== except) d.classList.remove('show'); });
+}
+
+/* ---------- 明細卡 ---------- */
+function addCard(data) {
+  const node = $('tplCard').content.firstElementChild.cloneNode(true);
+  if (data) {
+    node.querySelector('.spec').value = data.spec || '';
+    node.querySelector('.color').value = data.color || '';
+    node.querySelector('.pcs').value = data.pcs ?? '';
+    node.querySelector('.pallet').value = data.pallet ?? '';
+    node.querySelector('.rem').value = data.rem ?? '';
+  }
+  applyI18n(node);
+  $('cards').appendChild(node);
+  calc(node);
+  renumber();
+  return node;
+}
+
+function removeCard(card) {
+  if (cards().length <= 1) { alert(t('msg_at_least_one')); return; }
+  const hasData = [...card.querySelectorAll('input')].some(i => i.value.trim() !== '');
+  if (hasData && !confirm(t('msg_confirm_delete'))) return;
+  card.remove();
+  renumber(); updateStats(); saveDraftSoon();
+}
+
+function renumber() { cards().forEach((c, i) => c.querySelector('.card-no').textContent = itemLabel(i + 1)); }
+
+function calc(card) {
+  const n = s => Number(card.querySelector(s).value) || 0;
+  card.querySelector('.sum').textContent = n('.pcs') * n('.pallet') + n('.rem');
+  updateStats();
+}
+
+function updateStats() {
+  const list = cards();
+  $('statItems').textContent = list.length;
+  $('statRolls').textContent = list.reduce((s, c) => s + (Number(c.querySelector('.sum').textContent) || 0), 0);
+}
+
+/* ---------- 語言 / 主題 ---------- */
+function applyI18n(root) {
+  root.querySelectorAll('[data-i18n]').forEach(el => el.textContent = t(el.dataset.i18n));
+  root.querySelectorAll('[data-i18n-ph]').forEach(el => el.placeholder = t(el.dataset.i18nPh));
+}
+function applyLanguage() {
+  document.documentElement.lang = lang === 'vi' ? 'vi' : 'zh-Hant';
+  applyI18n(document);
+  $('langBtn').textContent = t('lang_toggle');
+  renumber();
+}
+function applyTheme() {
+  document.documentElement.setAttribute('data-theme', theme);
+  $('themeBtn').textContent = theme === 'light' ? '🌙' : '☀️';
+}
+
+/* ---------- 草稿（頁面被關掉/重整也不會掉資料） ---------- */
+let draftTimer;
+function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(() => LS.set(K.draft, collectForm()), 400); }
+function collectForm() {
+  const v = (c, s) => c.querySelector(s).value.trim();
+  return {
+    area: $('area').value.trim(),
+    staff: $('staff').value.trim(),
+    items: cards().map(c => ({ spec: v(c, '.spec'), color: v(c, '.color'), pcs: v(c, '.pcs'), pallet: v(c, '.pallet'), rem: v(c, '.rem') }))
+  };
+}
+function restoreDraft() {
+  const d = LS.get(K.draft, null);
+  if (!d || !Array.isArray(d.items) || !d.items.length) return false;
+  $('area').value = d.area || '';
+  $('staff').value = d.staff || '';
+  d.items.forEach(it => addCard(it));
+  const hasData = d.area || d.items.some(it => it.spec || it.color || it.pcs || it.pallet || it.rem);
+  if (hasData) setTimeout(() => toast(t('msg_draft_restored')), 300);
+  return true;
+}
+
+/* ---------- 提交 ---------- */
+function notInList(type, v) {
+  const l = options[type];
+  return Array.isArray(l) && l.length > 0 && !l.map(String).includes(v);
+}
+
+function submitForm() {
+  hideDropdowns();
+  const f = collectForm();
+
+  if (!f.area) $('area').classList.add('invalid');
+  if (!f.staff) $('staff').classList.add('invalid');
+  if (!f.area || !f.staff) { alert(t('msg_required_fields')); return; }
+
+  const list = cards();
+  const details = [], bad = [], unknown = [];
+  const isBadNum = (x, required) => (required && x === '') || (x !== '' && (Number(x) < 0 || !Number.isInteger(Number(x))));
+
+  f.items.forEach((it, i) => {
+    const c = list[i], miss = [];
+    if (!it.spec) miss.push('.spec');
+    if (!it.color) miss.push('.color');
+    if (isBadNum(it.pcs, true)) miss.push('.pcs');
+    if (isBadNum(it.pallet, true)) miss.push('.pallet');
+    if (isBadNum(it.rem, false)) miss.push('.rem');
+    if (miss.length) { miss.forEach(s => c.querySelector(s).classList.add('invalid')); bad.push(itemLabel(i + 1)); return; }
+
+    if (notInList('spec', it.spec)) unknown.push(`${itemLabel(i + 1)} ${t('label_spec')}: ${it.spec}`);
+    if (notInList('color', it.color)) unknown.push(`${itemLabel(i + 1)} ${t('label_color')}: ${it.color}`);
+    details.push({ spec: it.spec, color: it.color, pcsPerPallet: Number(it.pcs), palletQty: Number(it.pallet), remQty: Number(it.rem) || 0 });
+  });
+
+  if (bad.length) { alert(bad.map(b => `${b} ${t('msg_missing_fields')}`).join('\n')); return; }
+  if (notInList('area', f.area)) unknown.unshift(`${t('label_area')}: ${f.area}`);
+  if (notInList('staff', f.staff)) unknown.unshift(`${t('label_staff')}: ${f.staff}`);
+  if (unknown.length && !confirm(t('msg_not_in_list') + '\n\n' + unknown.join('\n'))) return;
+
+  const payload = {
+    id: (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)),
+    createdAt: new Date().toISOString(),
+    main: { area: f.area, staff: f.staff },
+    details
+  };
+
+  // 先存本機佇列 → 清表單 → 背景上傳
+  saveQueue([...loadQueue(), payload]);
+  clearForm();
+  toast(navigator.onLine && !netDown ? t('msg_queued') : t('msg_saved_offline'));
+  flushQueue();
+}
+
+function clearForm() {
+  $('area').value = '';           // 盤點員保留，換下一個儲區繼續盤
+  $('cards').innerHTML = '';
+  addCard();
+  LS.set(K.draft, collectForm());
+  updateStats();
+  window.scrollTo(0, 0);
+}
+
+/* ---------- 提示 ---------- */
+let toastTimer;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+</script>
+</body>
+</html>

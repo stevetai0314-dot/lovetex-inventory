@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      -webkit-touch-callout: none;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --primary: #0d6efd;
+      --success: #198754;
+      --danger: #dc3545;
+      --warning: #ffc107;
+      --light-bg: #f5f5f5;
+      --dark-bg: #0a0a0a;
+      --card-bg: #ffffff;
+      --text-dark: #1a1a1a;
+      --text-light: #666666;
+      --border: #e0e0e0;
+    }
+
+    [data-theme="dark"] {
+      --card-bg: #1a1a1a;
+      --text-dark: #f0f0f0;
+      --text-light: #aaaaaa;
+      --border: #333333;
+      --light-bg: #0a0a0a;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft JhengHei', sans-serif;
+    }
+
+    body {
+      background-color: var(--light-bg);
+      color: var(--text-dark);
+      font-size: 54px;
+      line-height: 1.5;
+      padding: 0;
+      padding-bottom: 280px;
+    }
+
+    .header-bar {
+      background: var(--card-bg);
+      border-bottom: 3px solid var(--primary);
+      padding: 42px 48px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    }
+
+    .header-bar h1 {
+      margin: 0;
+      font-size: 66px;
+      font-weight: 700;
+      flex: 1;
+      text-align: center;
+    }
+
+    .header-controls {
+      display: flex;
+      gap: 30px;
+    }
+
+    .header-controls .btn {
+      padding: 24px 36px;
+      font-size: 54px;
+      border-radius: 8px;
+      border: 2px solid var(--border);
+      background: var(--card-bg);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .header-controls .btn:active {
+      transform: scale(0.95);
+    }
+
+    .main-content {
+      padding: 0;
+      width: 100%;
+    }
+
+    .card-section {
+      background: var(--card-bg);
+      padding: 48px;
+      margin-bottom: 0;
+      border-bottom: 2px solid var(--border);
+    }
+
+    .section-title {
+      font-size: 48px;
+      font-weight: 700;
+      color: var(--text-light);
+      margin: 0 0 42px 0;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .form-group-custom {
+      margin-bottom: 42px;
+    }
+
+    .form-group-custom:last-child {
+      margin-bottom: 0;
+    }
+
+    .form-group-custom label {
+      display: block;
+      font-size: 42px;
+      font-weight: 600;
+      margin-bottom: 18px;
+      color: var(--text-dark);
+    }
+
+    .required::after {
+      content: " *";
+      color: var(--danger);
+      font-weight: bold;
+    }
+
+    .form-control-custom {
+      width: 100%;
+      padding: 42px;
+      font-size: 48px;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      background: var(--card-bg);
+      color: var(--text-dark);
+      transition: all 0.2s;
+    }
+
+    .form-control-custom:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.1);
+    }
+
+    .search-wrapper {
+      position: relative;
+      width: 100%;
+    }
+
+    .search-dropdown {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: var(--card-bg);
+      border: 2px solid var(--border);
+      border-top: none;
+      border-radius: 0 0 8px 8px;
+      max-height: 660px;
+      overflow-y: auto;
+      z-index: 1000;
+      display: none;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    }
+
+    .search-dropdown.show {
+      display: block;
+    }
+
+    .search-dropdown-item {
+      padding: 42px;
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+      font-size: 48px;
+      transition: all 0.2s;
+      color: var(--text-dark);
+    }
+
+    .search-dropdown-item:last-child {
+      border-bottom: none;
+    }
+
+    .search-dropdown-item:active {
+      background-color: var(--primary);
+      color: white;
+    }
+
+    .detail-section {
+      background: var(--light-bg);
+      padding: 48px;
+      min-height: 60vh;
+    }
+
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 42px;
+    }
+
+    .section-header .section-title {
+      margin: 0;
+    }
+
+    .detail-card {
+      background: var(--card-bg);
+      border-radius: 10px;
+      padding: 42px;
+      margin-bottom: 36px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      border-left: 5px solid var(--success);
+      position: relative;
+    }
+
+    .detail-number {
+      font-size: 39px;
+      color: var(--text-light);
+      margin-bottom: 30px;
+      font-weight: 600;
+    }
+
+    .spec-color-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 30px;
+      margin-bottom: 36px;
+    }
+
+    .spec-color-row .form-group-custom {
+      margin-bottom: 0;
+    }
+
+    .spec-color-row label {
+      font-size: 39px;
+    }
+
+    .spec-color-row input {
+      font-size: 45px;
+      padding: 36px;
+    }
+
+    .qty-section {
+      background: #fffbf0;
+      border: 2px dashed var(--warning);
+      border-radius: 8px;
+      padding: 36px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+    }
+
+    [data-theme="dark"] .qty-section {
+      background: #2a2a1a;
+      border-color: #555533;
+    }
+
+    .qty-input-box {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .qty-input-box label {
+      display: block;
+      font-size: 36px;
+      font-weight: 600;
+      margin-bottom: 12px;
+      color: var(--text-dark);
+    }
+
+    .qty-input-box input {
+      width: 100%;
+      padding: 30px;
+      font-size: 45px;
+      font-weight: bold;
+      text-align: center;
+      border: 2px solid var(--warning);
+      border-radius: 6px;
+      background: var(--card-bg);
+      color: var(--text-dark);
+    }
+
+    .qty-input-box input:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.1);
+    }
+
+    .total-display-box {
+      background: var(--primary);
+      color: white;
+      padding: 30px 36px;
+      border-radius: 6px;
+      text-align: center;
+      font-size: 54px;
+      font-weight: 700;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      min-height: 150px;
+    }
+
+    .total-label {
+      font-size: 33px;
+      font-weight: 600;
+      color: white;
+      opacity: 0.9;
+      margin-bottom: 12px;
+    }
+
+    .total-value {
+      font-size: 54px;
+      font-weight: 700;
+    }
+
+    .btn-delete {
+      position: absolute;
+      top: 42px;
+      right: 42px;
+      background: var(--danger);
+      color: white;
+      border: none;
+      padding: 24px 30px;
+      border-radius: 6px;
+      font-size: 36px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
+    }
+
+    .btn-delete:active {
+      background: #bb2d3b;
+      transform: scale(0.98);
+    }
+
+    .footer-actions {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--card-bg);
+      border-top: 3px solid var(--primary);
+      padding: 24px 48px;
+      padding-bottom: calc(24px + max(20px, env(safe-area-inset-bottom)));
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      z-index: 99;
+      box-shadow: 0 -2px 6px rgba(0,0,0,0.1);
+    }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .stat-box {
+      background: #f0f8ff;
+      border: 2px solid var(--primary);
+      border-radius: 8px;
+      padding: 18px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+
+    [data-theme="dark"] .stat-box {
+      background: #0a1f3a;
+      border-color: #4dabf7;
+    }
+
+    .stat-label {
+      font-size: 33px;
+      font-weight: 600;
+      color: var(--text-light);
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-size: 48px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+
+    [data-theme="dark"] .stat-value {
+      color: #4dabf7;
+    }
+
+    .button-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .btn-add-detail {
+      background: var(--success);
+      color: white;
+      border: none;
+      padding: 36px 42px;
+      border-radius: 8px;
+      font-size: 42px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-add-detail:active {
+      background: #157347;
+      transform: scale(0.95);
+    }
+
+    .btn-submit {
+      background: var(--primary);
+      color: white;
+      padding: 36px 42px;
+      font-size: 42px;
+      font-weight: 700;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.2s;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .btn-submit:active {
+      background: #0b5ed7;
+      transform: scale(0.98);
+    }
+
+    .btn-submit:disabled {
+      background: var(--text-light);
+      cursor: not-allowed;
+    }
+
+    @media (max-width: 480px) {
+      body { font-size: 48px; padding-bottom: 320px; }
+      .header-bar { padding: 36px; }
+      .header-bar h1 { font-size: 54px; }
+      .card-section { padding: 42px; }
+      .detail-section { padding: 42px; }
+      .detail-card { padding: 36px; }
+      .form-control-custom { padding: 36px; font-size: 42px; }
+      .qty-section { padding: 30px; gap: 18px; }
+      .qty-input-box input { padding: 27px; font-size: 39px; }
+      .total-display-box { padding: 27px 30px; font-size: 48px; min-height: 140px; }
+      .total-label { font-size: 30px; }
+      .total-value { font-size: 48px; }
+      .btn-delete { top: 36px; right: 36px; padding: 20px 24px; font-size: 32px; }
+      .footer-actions { padding: 20px 36px; padding-bottom: calc(20px + max(20px, env(safe-area-inset-bottom))); gap: 15px; }
+      .stat-box { padding: 15px 18px; }
+      .stat-label { font-size: 30px; margin-bottom: 6px; }
+      .stat-value { font-size: 42px; }
+      .btn-add-detail, .btn-submit { padding: 30px 36px; font-size: 36px; }
+    }
+
+    @media (orientation: landscape) {
+      body { font-size: 42px; padding-bottom: 240px; }
+      .detail-section { min-height: auto; }
+      .card-section { padding: 36px; }
+      .detail-card { padding: 30px; }
+      .form-control-custom { padding: 30px; font-size: 36px; }
+      .qty-section { padding: 24px; gap: 15px; }
+      .qty-input-box input { padding: 24px; font-size: 33px; }
+      .total-display-box { padding: 24px; font-size: 39px; min-height: 120px; }
+      .btn-delete { top: 30px; right: 30px; padding: 18px 22px; font-size: 30px; }
+      .footer-actions { padding: 18px 36px; gap: 12px; }
+      .stat-box { padding: 12px 15px; }
+      .stat-label { font-size: 28px; margin-bottom: 4px; }
+      .stat-value { font-size: 36px; }
+      .btn-add-detail, .btn-submit { padding: 24px 30px; font-size: 30px; }
+    }
+
+    [data-theme="dark"] .detail-card { border-left-color: #40c997; }
+    [data-theme="dark"] .total-display-box { background: #4dabf7; }
+    [data-theme="dark"] .btn-add-detail { background: #40c997; }
+    [data-theme="dark"] .btn-add-detail:active { background: #2f9e44; }
+    [data-theme="dark"] .btn-submit { background: #4dabf7; }
+    [data-theme="dark"] .btn-submit:active { background: #339af0; }
+  </style>
+</head>
+<body>
+
+<!-- 頂部欄 -->
+<div class="header-bar">
+  <h1 id="app_title">📋 盤點系統</h1>
+  <div class="header-controls">
+    <button id="langBtn" class="btn" onclick="toggleLang()" style="font-size: 42px; min-width: 80px;">🇻🇳</button>
+    <button id="themeBtn" class="btn" onclick="toggleTheme()" style="font-size: 54px;">🌙</button>
+  </div>
+</div>
+
+<!-- 基本資訊 -->
+<div class="card-section">
+  <div class="section-title" id="section_basic">基本資訊</div>
+  
+  <div class="form-group-custom">
+    <label class="required" id="label_area">儲區</label>
+    <div class="search-wrapper">
+      <input type="text" id="area" class="form-control-custom" placeholder="選擇儲區..." autocomplete="off" oninput="filterOptions(this, 'area')">
+      <div id="area_dropdown" class="search-dropdown"></div>
+    </div>
+  </div>
+
+  <div class="form-group-custom">
+    <label class="required" id="label_staff">盤點員</label>
+    <div class="search-wrapper">
+      <input type="text" id="staff" class="form-control-custom" placeholder="選擇盤點員..." autocomplete="off" oninput="filterOptions(this, 'staff')">
+      <div id="staff_dropdown" class="search-dropdown"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 盤點詳情 -->
+<div class="detail-section">
+  <div class="section-header">
+    <div class="section-title" id="section_detail">盤點詳情</div>
+  </div>
+
+  <div id="detailContainer">
+    <div class="detail-card">
+      <button class="btn-delete" onclick="removeRow(this)" id="tpl_delete_btn">🗑️ 刪</button>
+      
+      <div class="detail-number">第 1 項</div>
+
+      <div class="spec-color-row">
+        <div class="form-group-custom">
+          <label class="required spec-label">規格</label>
+          <div class="search-wrapper">
+            <input type="text" class="form-control-custom spec" placeholder="選擇..." autocomplete="off" oninput="filterOptions(this, 'spec')">
+            <div class="search-dropdown spec-dropdown"></div>
+          </div>
+        </div>
+
+        <div class="form-group-custom">
+          <label class="required color-label">顏色</label>
+          <div class="search-wrapper">
+            <input type="text" class="form-control-custom color" placeholder="選擇..." autocomplete="off" oninput="filterOptions(this, 'color')">
+            <div class="search-dropdown color-dropdown"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="qty-section">
+        <div class="qty-input-box">
+          <label class="pcs-per-pallet-label">每棧板卷數</label>
+          <input type="number" class="pcs-per-pallet" min="0" value="" oninput="calc(this)">
+        </div>
+        <div class="qty-input-box">
+          <label class="pallet-qty-label">棧板數</label>
+          <input type="number" class="pallet-qty" min="0" value="" oninput="calc(this)">
+        </div>
+        <div class="qty-input-box">
+          <label class="rem-qty-label">餘數</label>
+          <input type="number" class="rem-qty" min="0" value="" oninput="calc(this)">
+        </div>
+        <div class="total-display-box">
+          <div class="total-label total-qty-label">總卷數</div>
+          <div class="total-value"><span class="total-display">0</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 底部固定區域 -->
+<div class="footer-actions">
+  <div class="stats-bar">
+    <div class="stat-box">
+      <div class="stat-label" id="label_item_count">項目數</div>
+      <div class="stat-value"><span id="stat_item_count">1</span></div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-label" id="label_total_rolls">總卷數</div>
+      <div class="stat-value"><span id="stat_total_rolls">0</span></div>
+    </div>
+  </div>
+
+  <div class="button-row">
+    <button class="btn-add-detail" id="btn_add" onclick="addDetail()">➕ 新增項目</button>
+    <button id="btn_submit" class="btn-submit" onclick="submitForm()">✅ 提交</button>
+  </div>
+</div>
+
+<script>
+  const TRANSLATIONS = {
+    zh: {
+      app_title: '📋 盤點系統',
+      section_basic: '基本資訊',
+      section_detail: '盤點詳情',
+      label_area: '儲區',
+      label_staff: '盤點員',
+      label_spec: '規格',
+      label_color: '顏色',
+      label_pcs_per_pallet: '每棧板卷數',
+      label_pallet_qty: '棧板數',
+      label_rem_qty: '餘數',
+      label_total_qty: '總卷數',
+      label_item_count: '項目數',
+      label_total_rolls: '總卷數',
+      btn_add: '➕ 新增項目',
+      btn_submit: '✅ 提交',
+      btn_delete: '🗑️ 刪',
+      placeholder_area: '選擇儲區...',
+      placeholder_staff: '選擇盤點員...',
+      placeholder_select: '選擇...',
+      item_prefix: '第',
+      item_suffix: '項',
+      msg_at_least_one: '至少保留一項！',
+      msg_required_fields: '請填寫儲區和盤點員！',
+      msg_sending: '⏳ 送出中...',
+      msg_success_stored: '✅ 盤點資料已成功儲存！',
+      msg_missing_fields: '缺少必填欄位',
+      msg_fill_at_least_one: '請至少填寫一項完整的盤點資料',
+      lang_toggle: '🇻🇳',
+    },
+    vi: {
+      app_title: '📋 Hệ Thống Kiểm Kho',
+      section_basic: 'Thông Tin Cơ Bản',
+      section_detail: 'Chi Tiết Kiểm Kho',
+      label_area: 'Khu Vực',
+      label_staff: 'Nhân Viên Kiểm',
+      label_spec: 'Quy Cách',
+      label_color: 'Màu Sắc',
+      label_pcs_per_pallet: 'Cuộn/Pallet',
+      label_pallet_qty: 'Số Pallet',
+      label_rem_qty: 'Số Dư',
+      label_total_qty: 'Tổng Cuộn',
+      label_item_count: 'Số Mục',
+      label_total_rolls: 'Tổng Cuộn',
+      btn_add: '➕ Thêm Mục',
+      btn_submit: '✅ Gửi',
+      btn_delete: '🗑️ Xóa',
+      placeholder_area: 'Chọn khu vực...',
+      placeholder_staff: 'Chọn nhân viên...',
+      placeholder_select: 'Chọn...',
+      item_prefix: 'Mục',
+      item_suffix: '',
+      msg_at_least_one: 'Phải giữ lại ít nhất một mục!',
+      msg_required_fields: 'Vui lòng điền khu vực và nhân viên kiểm!',
+      msg_sending: '⏳ Đang gửi...',
+      msg_success_stored: '✅ Dữ liệu kiểm kho đã được lưu thành công!',
+      msg_missing_fields: 'Thiếu trường bắt buộc',
+      msg_fill_at_least_one: 'Vui lòng điền đầy đủ ít nhất một mục',
+      lang_toggle: '🇹🇼',
+    }
+  };
+
+  let i18n = {};
+  let currentLang = 'zh';
+  let currentTheme = 'light';
+  let cachedOptions = null;
+
+  window.onload = function() {
+    // 若有 google.script.run 環境則載入後端資料
+    if (typeof google !== 'undefined' && google.script) {
+      google.script.run.withSuccessHandler(initData).getInitialData();
+    } else {
+      // 開發預覽用假資料
+      initData({
+        i18n: TRANSLATIONS,
+        options: { area: [], staff: [], spec: [], color: [] }
+      });
+    }
+    document.addEventListener('click', closeAllDropdowns);
+    document.addEventListener('touchstart', function(e) {
+      if (e.touches.length > 1) e.preventDefault();
+    }, { passive: false });
+  };
+
+  function initData(res) {
+    i18n = res.i18n || TRANSLATIONS;
+    cachedOptions = res.options;
+    applyLanguage();
+  }
+
+  function toggleTheme() {
+    currentTheme = currentTheme === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', currentTheme);
+    document.getElementById('themeBtn').innerText = currentTheme === 'light' ? '🌙' : '☀️';
+  }
+
+  function toggleLang() {
+    currentLang = currentLang === 'zh' ? 'vi' : 'zh';
+    applyLanguage();
+  }
+
+  function t(key) {
+    const dict = (i18n[currentLang] || TRANSLATIONS[currentLang] || TRANSLATIONS.zh);
+    return dict[key] || TRANSLATIONS.zh[key] || key;
+  }
+
+  function applyLanguage() {
+    // 頂部標題
+    document.getElementById('app_title').innerText = t('app_title');
+    document.getElementById('langBtn').innerText = t('lang_toggle');
+
+    // 區塊標題
+    document.getElementById('section_basic').innerText = t('section_basic');
+    document.getElementById('section_detail').innerText = t('section_detail');
+
+    // 基本欄位
+    document.getElementById('label_area').innerText = t('label_area');
+    document.getElementById('label_staff').innerText = t('label_staff');
+    document.getElementById('area').placeholder = t('placeholder_area');
+    document.getElementById('staff').placeholder = t('placeholder_staff');
+
+    // 統計列
+    document.getElementById('label_item_count').innerText = t('label_item_count');
+    document.getElementById('label_total_rolls').innerText = t('label_total_rolls');
+
+    // 底部按鈕
+    document.getElementById('btn_add').innerText = t('btn_add');
+    const submitBtn = document.getElementById('btn_submit');
+    if (!submitBtn.disabled) submitBtn.innerText = t('btn_submit');
+
+    // 更新每張詳情卡片的標籤和編號
+    const cards = document.querySelectorAll('.detail-card');
+    cards.forEach((card, idx) => {
+      updateCardLabels(card, idx + 1);
+    });
+  }
+
+  function updateCardLabels(card, num) {
+    // 項目編號
+    const numEl = card.querySelector('.detail-number');
+    if (numEl) {
+      if (currentLang === 'vi') {
+        numEl.innerText = `Mục ${num}`;
+      } else {
+        numEl.innerText = `第 ${num} 項`;
+      }
+    }
+    // 刪除按鈕
+    const delBtn = card.querySelector('.btn-delete');
+    if (delBtn) delBtn.innerText = t('btn_delete');
+    // 欄位標籤
+    const specLabel = card.querySelector('.spec-label');
+    if (specLabel) specLabel.innerText = t('label_spec');
+    const colorLabel = card.querySelector('.color-label');
+    if (colorLabel) colorLabel.innerText = t('label_color');
+    const pcsLabel = card.querySelector('.pcs-per-pallet-label');
+    if (pcsLabel) pcsLabel.innerText = t('label_pcs_per_pallet');
+    const palletLabel = card.querySelector('.pallet-qty-label');
+    if (palletLabel) palletLabel.innerText = t('label_pallet_qty');
+    const remLabel = card.querySelector('.rem-qty-label');
+    if (remLabel) remLabel.innerText = t('label_rem_qty');
+    const totalLabel = card.querySelector('.total-qty-label');
+    if (totalLabel) totalLabel.innerText = t('label_total_qty');
+    // placeholder
+    const specInput = card.querySelector('.spec');
+    if (specInput) specInput.placeholder = t('placeholder_select');
+    const colorInput = card.querySelector('.color');
+    if (colorInput) colorInput.placeholder = t('placeholder_select');
+  }
+
+  function filterOptions(input, fieldType) {
+    if (!cachedOptions) return;
+    const value = input.value.trim().toLowerCase();
+    const card = input.closest('.detail-card');
+
+    let options, dropdown;
+
+    if (fieldType === 'spec' && card) {
+      dropdown = card.querySelector('.spec-dropdown');
+      options = cachedOptions.spec || [];
+    } else if (fieldType === 'color' && card) {
+      dropdown = card.querySelector('.color-dropdown');
+      options = cachedOptions.color || [];
+    } else {
+      dropdown = document.getElementById(fieldType + '_dropdown');
+      options = cachedOptions[fieldType] || [];
+    }
+
+    if (!dropdown) return;
+
+    if (value === '') { dropdown.classList.remove('show'); return; }
+
+    const filtered = options.filter(opt => opt.toLowerCase().includes(value));
+    if (filtered.length === 0) { dropdown.classList.remove('show'); return; }
+
+    dropdown.innerHTML = '';
+    filtered.slice(0, 12).forEach(item => {
+      const div = document.createElement('div');
+      div.className = 'search-dropdown-item';
+      div.textContent = item;
+      div.onclick = () => { input.value = item; dropdown.classList.remove('show'); };
+      dropdown.appendChild(div);
+    });
+    dropdown.classList.add('show');
+  }
+
+  function closeAllDropdowns(e) {
+    if (!e.target.classList.contains('form-control-custom')) {
+      document.querySelectorAll('.search-dropdown').forEach(d => d.classList.remove('show'));
+    }
+  }
+
+  function calc(el) {
+    const wrapper = el.closest('.detail-card');
+    const pcs = Number(wrapper.querySelector('.pcs-per-pallet').value) || 0;
+    const pallet = Number(wrapper.querySelector('.pallet-qty').value) || 0;
+    const rem = Number(wrapper.querySelector('.rem-qty').value) || 0;
+    wrapper.querySelector('.total-display').innerText = (pcs * pallet) + rem;
+    updateStats();
+  }
+
+  function updateStats() {
+    const cards = document.querySelectorAll('.detail-card');
+    document.getElementById('stat_item_count').innerText = cards.length;
+    let total = 0;
+    cards.forEach(card => { total += Number(card.querySelector('.total-display').innerText) || 0; });
+    document.getElementById('stat_total_rolls').innerText = total;
+  }
+
+  function addDetail() {
+    const container = document.getElementById('detailContainer');
+    const firstCard = container.querySelector('.detail-card');
+    const clone = firstCard.cloneNode(true);
+
+    clone.querySelectorAll('input').forEach(i => {
+      if (i.type === 'number') i.value = '';
+      else i.value = '';
+    });
+    clone.querySelector('.total-display').innerText = '0';
+    clone.querySelector('.btn-delete').onclick = function() { removeRow(this); };
+    clone.querySelectorAll('input[oninput]').forEach(inp => {
+      if (inp.classList.contains('pcs-per-pallet') || inp.classList.contains('pallet-qty') || inp.classList.contains('rem-qty')) {
+        inp.oninput = function() { calc(this); };
+      } else if (inp.classList.contains('spec')) {
+        inp.oninput = function() { filterOptions(this, 'spec'); };
+      } else if (inp.classList.contains('color')) {
+        inp.oninput = function() { filterOptions(this, 'color'); };
+      }
+    });
+
+    container.appendChild(clone);
+    const idx = container.querySelectorAll('.detail-card').length;
+    updateCardLabels(clone, idx);
+    updateStats();
+    clone.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function removeRow(btn) {
+    const container = document.getElementById('detailContainer');
+    if (container.querySelectorAll('.detail-card').length > 1) {
+      btn.closest('.detail-card').remove();
+      container.querySelectorAll('.detail-card').forEach((card, idx) => {
+        updateCardLabels(card, idx + 1);
+      });
+      updateStats();
+    } else {
+      alert(t('msg_at_least_one'));
+    }
+  }
+
+  function submitForm() {
+    const main = {
+      area: document.getElementById('area').value.trim(),
+      staff: document.getElementById('staff').value.trim()
+    };
+
+    if (!main.area || !main.staff) {
+      alert(t('msg_required_fields'));
+      return;
+    }
+
+    const details = [];
+    let hasError = false;
+    let errorMsg = '';
+
+    document.querySelectorAll('.detail-card').forEach((card, idx) => {
+      const spec = card.querySelector('.spec').value.trim();
+      const color = card.querySelector('.color').value.trim();
+      const pcsPerPallet = card.querySelector('.pcs-per-pallet').value;
+      const palletQty = card.querySelector('.pallet-qty').value;
+      const remQty = card.querySelector('.rem-qty').value;
+
+      if (!spec || !color || !pcsPerPallet || !palletQty) {
+        hasError = true;
+        const itemLabel = currentLang === 'vi' ? `Mục ${idx + 1}` : `第 ${idx + 1} 項`;
+        errorMsg += `${itemLabel} ${t('msg_missing_fields')}\n`;
+        return;
+      }
+
+      details.push({
+        spec, color,
+        pcsPerPallet: Number(pcsPerPallet),
+        palletQty: Number(palletQty),
+        remQty: Number(remQty)
+      });
+    });
+
+    if (hasError) { alert(errorMsg); return; }
+    if (details.length === 0) { alert(t('msg_fill_at_least_one')); return; }
+
+    const btn = document.getElementById('btn_submit');
+    btn.disabled = true;
+    btn.innerText = t('msg_sending');
+
+    if (typeof google !== 'undefined' && google.script) {
+      google.script.run
+        .withSuccessHandler(() => {
+          alert(t('msg_success_stored'));
+          clearAfterSuccess();
+          btn.disabled = false;
+          applyLanguage();
+        })
+        .withFailureHandler(err => {
+          alert('錯誤 / Lỗi：' + err.message);
+          btn.disabled = false;
+          applyLanguage();
+        })
+        .processData({ main, details });
+    } else {
+      // 預覽模式
+      setTimeout(() => {
+        alert(t('msg_success_stored'));
+        clearAfterSuccess();
+        btn.disabled = false;
+        applyLanguage();
+      }, 800);
+    }
+  }
+
+  function clearAfterSuccess() {
+    document.getElementById('area').value = '';
+    document.getElementById('staff').value = '';
+    const cards = document.querySelectorAll('.detail-card');
+    cards.forEach((card, i) => {
+      if (i === 0) {
+        card.querySelector('.spec').value = '';
+        card.querySelector('.color').value = '';
+        card.querySelector('.pcs-per-pallet').value = '';
+        card.querySelector('.pallet-qty').value = '';
+        card.querySelector('.rem-qty').value = '';
+        card.querySelector('.total-display').innerText = '0';
+      } else {
+        card.remove();
+      }
+    });
+    updateStats();
+    window.scrollTo(0, 0);
+  }
+</script>
+</body>
+</html>
