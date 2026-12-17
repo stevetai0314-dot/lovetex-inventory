@@ -56,10 +56,11 @@ repo 頁面 →「Settings」→ 左邊「Pages」→ Source 選「Deploy from a
 
 ## 更新前端
 
-每次改 `index.html`、`manifest.json` 或 `icon.svg`，**把 `sw.js` 的 `CACHE` 版本號加 1**（例如 `inventory-v2` → `inventory-v3`），再推上 GitHub。手機下次連網打開時會換成新版。
+每次改 `index.html`、`manifest.json` 或 `icon.svg`，**把 `sw.js` 的 `CACHE` 版本號加 1**（例如 `inventory-v3` → `inventory-v4`），再推上 GitHub。手機下次連網打開時會換成新版。
 
 ## 試算表
 
+- 規格、顏色、儲區、盤點員一律以大寫寫入，打小寫也會自動轉。
 - 「每棧板卷數」「餘數」可填小數（最多兩位，`4.2` 和 `4,2` 都可以），「棧板數」只能填整數。
 - 「盤點紀錄」原本的 10 欄順序不變，後面多「上傳時間」「提交ID」。**不要刪除或移動「提交ID」（第 12 欄）**，防止重複寫入要靠它。
 - 第一次寫入時，標題列會自動改成新的 12 個名稱。

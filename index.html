@@ -56,6 +56,8 @@
     width: 100%; padding: 12px; font-size: 17px; border: 1px solid var(--border);
     border-radius: 8px; background: var(--card); color: var(--text);
   }
+  .input[data-list] { text-transform: uppercase; }
+  .input[data-list]::placeholder { text-transform: none; }
   .input:focus, .qty input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(13,110,253,.15); }
   .invalid { border-color: var(--danger) !important; background: #fff0f0 !important; }
   [data-theme="dark"] .invalid { background: #3a1a1a !important; }
@@ -510,12 +512,15 @@ function restoreDraft() {
 /* ---------- 提交 ---------- */
 function notInList(type, v) {
   const l = options[type];
-  return Array.isArray(l) && l.length > 0 && !l.map(String).includes(v);
+  return Array.isArray(l) && l.length > 0 && !l.some(o => String(o).toUpperCase() === v);
 }
 
 function submitForm() {
   hideDropdowns();
   const f = collectForm();
+  // 統一寫成大寫，避免 Cm / cm / CM 在試算表裡變成三種
+  f.area = f.area.toUpperCase(); f.staff = f.staff.toUpperCase();
+  f.items.forEach(it => { it.spec = it.spec.toUpperCase(); it.color = it.color.toUpperCase(); });
 
   if (!f.area) $('area').classList.add('invalid');
   if (!f.staff) $('staff').classList.add('invalid');

@@ -72,7 +72,7 @@ test('1. 離線提交 → 佇列 1 筆 → 恢復連線 → 佇列歸零、只 P
   assert.equal(p.queue().length, 1);
   assert.equal(p.posts.length, 0);
   assert.equal(p.$('#area').value, '');
-  assert.equal(p.$('#staff').value, 'Uyen');
+  assert.equal(p.$('#staff').value, 'Uyen');   // 輸入框保留原字，畫面用 CSS 顯示成大寫
   p.setOnline(true); await tick();
   assert.equal(p.queue().length, 0);
   assert.equal(p.posts.length, 1);
@@ -85,7 +85,7 @@ test('POST 的格式：text/plain、內容與後端約定一致', async t => {
   const { opts, body } = p.posts[0];
   assert.match(opts.headers['Content-Type'], /^text\/plain/);
   assert.ok(body.id && body.createdAt);
-  assert.deepEqual(body.main, { area: '2F-1', staff: 'Uyen' });
+  assert.deepEqual(body.main, { area: '2F-1', staff: 'UYEN' });
   assert.deepEqual(body.details, [{ spec: '503A', color: 'A170', pcsPerPallet: 12, palletQty: 3, remQty: 5 }]);
 });
 
@@ -201,12 +201,21 @@ test('規格、顏色、儲區、盤點員不在清單 → 跳確認，取消就
   const p = await open(t);
   p.confirmAnswer = false;
   p.fill({ area: 'Cm', staff: 'U', spec: '999Z', color: 'D000' }); p.submit(); await tick();
-  for (const v of ['Cm', 'U', '999Z', 'D000']) assert.ok(p.confirms[0].includes(v), v);
+  for (const v of ['CM', 'U', '999Z', 'D000']) assert.ok(p.confirms[0].includes(v), v);
   assert.equal(p.queue().length + p.posts.length, 0);
   assert.equal(p.$('#area').value, 'Cm');
   p.confirmAnswer = true;
   p.submit(); await tick();
   assert.equal(p.posts.length, 1);
+});
+
+test('小寫自動轉大寫，大小寫不同不算不在清單', async t => {
+  const p = await open(t);
+  p.fill({ area: '2f-1', staff: 'uyen', spec: '503a', color: 'a170' }); p.submit(); await tick();
+  assert.deepEqual(p.confirms, []);
+  assert.deepEqual(p.posts[0].body.main, { area: '2F-1', staff: 'UYEN' });
+  assert.equal(p.posts[0].body.details[0].spec, '503A');
+  assert.equal(p.posts[0].body.details[0].color, 'A170');
 });
 
 test('必填與數量檢查；餘數可空白，0 可以', async t => {
