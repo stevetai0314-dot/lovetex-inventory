@@ -212,12 +212,14 @@ const T = {
     msg_at_least_one: '至少保留一項！',
     msg_required_fields: '請填寫儲區和盤點員！',
     msg_missing_fields: '缺少必填欄位',
+    msg_bad_number: '數量必須是 0 以上的整數',
     msg_not_in_list: '以下內容不在清單中，確定要提交嗎？',
     msg_confirm_delete: '確定刪除這一項？',
     msg_queued: '✅ 已儲存，上傳中…',
     msg_saved_offline: '📴 目前沒網路\n已存在手機，有網路會自動上傳',
     msg_uploaded: '✅ 已上傳 {n} 筆',
-    msg_upload_error: '⚠️ 上傳失敗：',
+    msg_upload_error: '⚠️ 上傳失敗，資料還在手機裡：',
+    err_BAD_DATA: '資料內容有問題，請通知主管', err_BUSY: '系統忙碌，稍後自動重試', err_SERVER: '系統錯誤，請通知主管',
     msg_draft_restored: '已還原上次未提交的資料',
     msg_storage_fail: '⚠️ 此瀏覽器無法在手機存資料，未上傳前請勿關閉頁面！',
     status_synced: '已同步', status_pending: '待上傳', status_syncing: '上傳中', status_offline: '離線',
@@ -234,12 +236,14 @@ const T = {
     msg_at_least_one: 'Phải giữ lại ít nhất một mục!',
     msg_required_fields: 'Vui lòng điền khu vực và nhân viên kiểm!',
     msg_missing_fields: 'Thiếu trường bắt buộc',
+    msg_bad_number: 'Số lượng phải là số nguyên từ 0 trở lên',
     msg_not_in_list: 'Các giá trị sau không có trong danh sách, vẫn gửi?',
     msg_confirm_delete: 'Xóa mục này?',
     msg_queued: '✅ Đã lưu, đang tải lên…',
     msg_saved_offline: '📴 Đang mất mạng\nĐã lưu trên máy, có mạng sẽ tự tải lên',
     msg_uploaded: '✅ Đã tải lên {n} phiếu',
-    msg_upload_error: '⚠️ Tải lên thất bại: ',
+    msg_upload_error: '⚠️ Tải lên thất bại, dữ liệu vẫn còn trên máy: ',
+    err_BAD_DATA: 'Dữ liệu có vấn đề, hãy báo quản lý', err_BUSY: 'Hệ thống đang bận, sẽ tự gửi lại', err_SERVER: 'Lỗi hệ thống, hãy báo quản lý',
     msg_draft_restored: 'Đã khôi phục dữ liệu chưa gửi',
     msg_storage_fail: '⚠️ Trình duyệt không lưu được dữ liệu, đừng đóng trang khi chưa tải lên!',
     status_synced: 'Đã đồng bộ', status_pending: 'Chờ gửi', status_syncing: 'Đang gửi', status_offline: 'Mất mạng',
@@ -286,7 +290,7 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(() => { if (loadQueue().length) flushQueue(); }, 20000);
   window.addEventListener('online', () => { netDown = false; renderStatus(); flushQueue(); loadOptions(); });
   window.addEventListener('offline', renderStatus);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) flushQueue(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveDraftNow(); else flushQueue(); });
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 });
@@ -314,34 +318,49 @@ async function sendOne(item) {
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(item)
   });
-  const data = await res.json();
-  if (!data.ok) { const err = new Error(data.error || 'server error'); err.server = true; throw err; }
+  let data;
+  try { data = await res.json(); }
+  catch (e) {
+    if (e.name !== 'SyntaxError') throw e;                      // 讀到一半斷線或逾時：算網路問題
+    data = { ok: false, code: 'SERVER', error: 'HTTP ' + res.status };  // 不是 JSON：網址或部署權限不對
+  }
+  if (!data.ok) { const err = new Error(serverMessage(data)); err.server = true; throw err; }
   return data;
+}
+
+// 後端的 error 是中文；越南文介面只顯示翻好的說明
+function serverMessage({ code, error }) {
+  const text = t(T.zh['err_' + code] ? 'err_' + code : 'err_SERVER');
+  return error && (lang === 'zh' || !/[\u4e00-\u9fff]/.test(error)) ? `${text} (${error})` : text;
 }
 
 async function flushQueue() {
   if (syncing || !loadQueue().length) { renderStatus(); return; }
   syncing = true; renderStatus();
-  let sent = 0;
+  let sent = 0, errMsg = '';
+  const rejected = new Set();   // 這一輪被伺服器拒收的，先跳過，不擋後面的資料
   try {
     while (true) {
-      const q = loadQueue();
-      if (!q.length) break;
+      const item = loadQueue().find(x => !rejected.has(x.id));
+      if (!item) break;
       try {
-        await sendOne(q[0]);
-        saveQueue(loadQueue().filter(x => x.id !== q[0].id));
+        await sendOne(item);
+        saveQueue(loadQueue().filter(x => x.id !== item.id));
         netDown = false; sent++;
       } catch (e) {
-        if (e.server) toast(t('msg_upload_error') + e.message);  // 伺服器拒收：保留資料，顯示原因
-        else netDown = true;                                      // 網路問題：等下次自動重試
-        break;
+        if (!e.server) { netDown = true; break; }   // 網路問題：等下次自動重試
+        netDown = false;                            // 伺服器拒收：保留資料，顯示原因
+        rejected.add(item.id); errMsg = e.message;
       }
       renderStatus();
     }
   } finally {
     syncing = false;
     renderStatus();
-    if (sent) toast(t('msg_uploaded').replace('{n}', sent));
+    const msgs = [];
+    if (sent) msgs.push(t('msg_uploaded').replace('{n}', sent));
+    if (errMsg) msgs.push(t('msg_upload_error') + errMsg);
+    if (msgs.length) toast(msgs.join('\n'));
   }
 }
 
@@ -449,6 +468,7 @@ function applyI18n(root) {
 function applyLanguage() {
   document.documentElement.lang = lang === 'vi' ? 'vi' : 'zh-Hant';
   applyI18n(document);
+  document.title = t('app_title').replace('📋 ', '');
   $('langBtn').textContent = t('lang_toggle');
   renumber();
 }
@@ -459,7 +479,8 @@ function applyTheme() {
 
 /* ---------- 草稿（頁面被關掉/重整也不會掉資料） ---------- */
 let draftTimer;
-function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(() => LS.set(K.draft, collectForm()), 400); }
+function saveDraftSoon() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraftNow, 400); }
+function saveDraftNow() { clearTimeout(draftTimer); LS.set(K.draft, collectForm()); }
 function collectForm() {
   const v = (c, s) => c.querySelector(s).value.trim();
   return {
@@ -495,23 +516,30 @@ function submitForm() {
 
   const list = cards();
   const details = [], bad = [], unknown = [];
-  const isBadNum = (x, required) => (required && x === '') || (x !== '' && (Number(x) < 0 || !Number.isInteger(Number(x))));
+  const isBadNum = x => x !== '' && !/^\d+$/.test(x);
 
   f.items.forEach((it, i) => {
-    const c = list[i], miss = [];
+    const c = list[i], miss = [], wrong = [];
     if (!it.spec) miss.push('.spec');
     if (!it.color) miss.push('.color');
-    if (isBadNum(it.pcs, true)) miss.push('.pcs');
-    if (isBadNum(it.pallet, true)) miss.push('.pallet');
-    if (isBadNum(it.rem, false)) miss.push('.rem');
-    if (miss.length) { miss.forEach(s => c.querySelector(s).classList.add('invalid')); bad.push(itemLabel(i + 1)); return; }
+    for (const k of ['pcs', 'pallet', 'rem']) {
+      // 打「4,2」時瀏覽器會給空字串，要看 badInput 才不會把它當成沒填
+      if (c.querySelector('.' + k).validity.badInput || isBadNum(it[k])) wrong.push('.' + k);
+      else if (it[k] === '' && k !== 'rem') miss.push('.' + k);
+    }
+    if (miss.length || wrong.length) {
+      [...miss, ...wrong].forEach(s => c.querySelector(s).classList.add('invalid'));
+      if (miss.length) bad.push(`${itemLabel(i + 1)} ${t('msg_missing_fields')}`);
+      if (wrong.length) bad.push(`${itemLabel(i + 1)} ${t('msg_bad_number')}`);
+      return;
+    }
 
     if (notInList('spec', it.spec)) unknown.push(`${itemLabel(i + 1)} ${t('label_spec')}: ${it.spec}`);
     if (notInList('color', it.color)) unknown.push(`${itemLabel(i + 1)} ${t('label_color')}: ${it.color}`);
     details.push({ spec: it.spec, color: it.color, pcsPerPallet: Number(it.pcs), palletQty: Number(it.pallet), remQty: Number(it.rem) || 0 });
   });
 
-  if (bad.length) { alert(bad.map(b => `${b} ${t('msg_missing_fields')}`).join('\n')); return; }
+  if (bad.length) { alert(bad.join('\n')); return; }
   if (notInList('area', f.area)) unknown.unshift(`${t('label_area')}: ${f.area}`);
   if (notInList('staff', f.staff)) unknown.unshift(`${t('label_staff')}: ${f.staff}`);
   if (unknown.length && !confirm(t('msg_not_in_list') + '\n\n' + unknown.join('\n'))) return;

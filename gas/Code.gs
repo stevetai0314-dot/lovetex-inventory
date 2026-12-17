@@ -16,20 +16,25 @@
 
 const SHEET_RECORD = '盤點紀錄';
 const HEADERS = ['規格', '顏色', '儲區', '盤點員', '每棧板卷數', '棧板數', '餘數', '總卷數', '備註', '盤點時間', '上傳時間', '提交ID'];
+// 清單第一列如果是這些字，就是標題，不放進下拉選單
+const LIST_TITLES = ['規格', '顏色', '區域 (A)', '儲區', '盤點員'];
 const ID_COL = HEADERS.indexOf('提交ID') + 1; // 12
 
 function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
-  if (action === 'options') return json_({ ok: true, options: getOptions_() });
-  return json_({ ok: false, error: 'unknown action' });
+  if (action !== 'options') return json_({ ok: false, error: 'unknown action' });
+  try {
+    return json_({ ok: true, options: getOptions_() });
+  } catch (err) {
+    return fail_(err);
+  }
 }
 
 function doPost(e) {
   try {
-    const payload = JSON.parse(e.postData.contents);
-    return json_(saveRecords_(payload));
+    return json_(saveRecords_(parse_(e)));
   } catch (err) {
-    return json_({ ok: false, error: String(err.message || err) });
+    return fail_(err);
   }
 }
 
@@ -46,18 +51,20 @@ function getOptions_() {
 function readList_(ss, sheetName) {
   const sh = ss.getSheetByName(sheetName);
   if (!sh || sh.getLastRow() === 0) return [];
-  const values = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues();
-  return [...new Set(values.map(r => String(r[0]).trim()).filter(Boolean))];
+  const values = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(r => String(r[0]).trim());
+  if (LIST_TITLES.includes(values[0])) values.shift();
+  return [...new Set(values.filter(Boolean))];
 }
 
 function saveRecords_(payload) {
-  if (!payload || !payload.id || !payload.main || !Array.isArray(payload.details) || payload.details.length === 0) {
-    throw new Error('資料格式錯誤 / Dữ liệu không hợp lệ');
-  }
-  if (payload.details.length > 200) throw new Error('單次項目過多 / Quá nhiều mục');
+  checkPayload_(payload);
 
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  try {
+    lock.waitLock(20000);
+  } catch (err) {
+    throw coded_('BUSY', '太多人同時上傳，稍後會自動重試');
+  }
   try {
     const sh = getRecordSheet_();
 
@@ -70,17 +77,24 @@ function saveRecords_(payload) {
     const rows = payload.details.map(d => {
       const pcs = toInt_(d.pcsPerPallet);
       const pallet = toInt_(d.palletQty);
-      const rem = toInt_(d.remQty);
+      const rem = toInt_(d.remQty || 0);
       return [
-        String(d.spec || ''), String(d.color || ''),
-        String(payload.main.area || ''), String(payload.main.staff || ''),
+        String(d.spec).trim(), String(d.color).trim(),
+        String(payload.main.area).trim(), String(payload.main.staff).trim(),
         pcs, pallet, rem, pcs * pallet + rem,
         String(d.note || ''),
         countedAt, uploadedAt, String(payload.id)
       ];
     });
 
-    sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEADERS.length).setValues(rows);
+    const first = sh.getLastRow() + 1;
+    // 格線不夠就先加列，否則 getRange 會丟「超出工作表的維度」
+    const lack = first + rows.length - 1 - sh.getMaxRows();
+    if (lack > 0) sh.insertRowsAfter(sh.getMaxRows(), lack);
+    // 規格/顏色/儲區/盤點員固定為純文字，否則像「1-2」會被改成日期
+    sh.getRange(first, 1, rows.length, 4).setNumberFormat('@');
+    sh.getRange(first, 10, rows.length, 2).setNumberFormat('yyyy/m/d hh:mm:ss');
+    sh.getRange(first, 1, rows.length, HEADERS.length).setValues(rows);
     SpreadsheetApp.flush();
     return { ok: true, rows: rows.length };
   } finally {
@@ -106,9 +120,46 @@ function isDuplicate_(sh, id) {
     .createTextFinder(String(id)).matchEntireCell(true).findNext();
 }
 
+function parse_(e) {
+  try {
+    return JSON.parse(e.postData.contents);
+  } catch (err) {
+    throw coded_('BAD_DATA', '資料格式錯誤');
+  }
+}
+
+// 有任何一項不對就整筆拒收：寧可留在手機上，也不要寫進不完整的資料
+function checkPayload_(p) {
+  const bad = msg => coded_('BAD_DATA', msg);
+  const empty = v => v === undefined || v === null || String(v).trim() === '';
+  if (!p || empty(p.id) || !p.main || !Array.isArray(p.details) || p.details.length === 0) throw bad('資料格式錯誤');
+  if (p.details.length > 200) throw bad('單次項目過多（上限 200 項）');
+  if (empty(p.main.area)) throw bad('缺少儲區');
+  if (empty(p.main.staff)) throw bad('缺少盤點員');
+  p.details.forEach((d, i) => {
+    const no = '第 ' + (i + 1) + ' 項';
+    if (!d || empty(d.spec)) throw bad(no + '缺少規格');
+    if (empty(d.color)) throw bad(no + '缺少顏色');
+    if (isNaN(toInt_(d.pcsPerPallet))) throw bad(no + '每棧板卷數不對');
+    if (isNaN(toInt_(d.palletQty))) throw bad(no + '棧板數不對');
+    if (!empty(d.remQty) && isNaN(toInt_(d.remQty))) throw bad(no + '餘數不對');
+  });
+}
+
+// 只接受 0 以上的整數，其他一律 NaN
 function toInt_(v) {
-  const n = parseInt(v, 10);
-  return isNaN(n) || n < 0 ? 0 : n;
+  return /^\d+$/.test(String(v)) ? Number(v) : NaN;
+}
+
+function coded_(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+// code 給前端挑對應語言的訊息；error 是中文細節，給管理的人看
+function fail_(err) {
+  return json_({ ok: false, code: err.code || 'SERVER', error: String(err.message || err) });
 }
 
 function json_(obj) {

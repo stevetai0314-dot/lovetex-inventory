@@ -1,0 +1,13 @@
+{
+  "name": "lovetex-inventory",
+  "private": true,
+  "description": "只給測試用；網頁本身不需要安裝或建置",
+  "scripts": {
+    "test": "node --test gas/test_local.js tests/offline.test.js",
+    "test:sw": "node --test tests/sw.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "playwright": "^1.66.0"
+  }
+}
