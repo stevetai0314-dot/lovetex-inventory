@@ -71,10 +71,15 @@ function load(sheets, { lockFails = false, brokenSpreadsheet = false } = {}) {
         if (brokenSpreadsheet) throw new Error('服務無法使用');
         return {
           getSheetByName: n => sheets[n] || null,
-          insertSheet: n => (sheets[n] = new Sheet())
+          insertSheet: n => (sheets[n] = new Sheet()),
+          getSpreadsheetTimeZone: () => 'Asia/Ho_Chi_Minh'
         };
       },
       flush() {}
+    },
+    Utilities: {
+      // 只支援程式用到的 yyyy/MM/dd HH:mm
+      formatDate: (d, tz) => new Intl.DateTimeFormat('sv-SE', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' }).format(d).replace(/-/g, '/')
     },
     LockService: {
       getScriptLock: () => ({
@@ -207,4 +212,32 @@ test('讀清單出錯、鎖定逾時、沒有參數：都回 ok:false，不丟�
   assert.equal(busy.ok, false);
   assert.equal(busy.code, 'BUSY');
   assert.equal(load({}).get(undefined).ok, false);
+});
+
+test('匯出：依盤點日期篩選（含頭尾兩天），舊的中文時間文字和新的日期格式都認得', () => {
+  const row = (spec, time) => [spec, 'A170', 'CM', 'U', 4.2, 2, 0, 8.4, '', time];
+  const sh = new Sheet([HEADERS,
+    row('早一天', '2026/9/29 下午 11:59:59'),
+    row('舊上午', '2026/9/30 上午 12:05:00'),
+    row('舊下午', '2026/9/30\u2009下午3:06:57'),
+    row('新格式', new Date('2026-09-30T17:30:00Z')),   // 越南時間 10/1 00:30
+    row('晚一天', '2026/10/2 上午 8:00:00'),
+    row('看不懂', '???')
+  ]);
+  const res = load({ 盤點紀錄: sh }).get({ parameter: { action: 'export', from: '2026-09-30', to: '2026-10-01' } });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.rows.map(r => [r[0], r[9]]), [['舊上午', '2026/09/30 00:05'], ['舊下午', '2026/09/30 15:06'], ['新格式', '2026/10/01 00:30']]);
+  assert.deepEqual(res.rows[0].slice(1, 9), ['A170', 'CM', 'U', 4.2, 2, 0, 8.4, '']);
+  assert.equal(res.unreadable, 1);
+});
+
+test('匯出：日期不對回 ok:false；空表或沒有表回 0 筆，也不會新建工作表', () => {
+  const get = (api, from, to) => api.get({ parameter: { action: 'export', from, to } });
+  const empty = {};
+  for (const [f, t] of [['', ''], ['2026-9-1', '2026-09-30'], ['2026-10-01', '2026-09-30']]) {
+    assert.equal(get(load({ 盤點紀錄: new Sheet([HEADERS]) }), f, t).code, 'BAD_DATA');
+  }
+  assert.deepEqual(get(load({ 盤點紀錄: new Sheet([HEADERS]) }), '2026-09-01', '2026-09-30'), { ok: true, rows: [], unreadable: 0 });
+  assert.deepEqual(get(load(empty), '2026-09-01', '2026-09-30').rows, []);
+  assert.deepEqual(Object.keys(empty), []);
 });

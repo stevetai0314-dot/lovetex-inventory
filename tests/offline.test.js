@@ -8,7 +8,7 @@ const { JSDOM } = require('jsdom');
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const OPTIONS = { spec: ['503A', '255B'], color: ['A170', 'A990'], area: ['2F-1', '2F-2'], staff: ['Uyen'] };
 const CJK = /[\u4e00-\u9fff]/;
-const tick = (ms = 10) => new Promise(r => setTimeout(r, ms));
+const tick = (ms = 30) => new Promise(r => setTimeout(r, ms));
 const reply = obj => ({ json: async () => obj });
 
 /**
@@ -16,7 +16,7 @@ const reply = obj => ({ json: async () => obj });
  * server(body, opts) 決定 POST 的回應；計時器由測試手動觸發。
  */
 async function open(t, { online = true, storage = {}, server = async () => reply({ ok: true, rows: 1 }), options = OPTIONS, brokenStorage = false } = {}) {
-  const p = { posts: [], alerts: [], confirms: [], confirmAnswer: true, online, server, intervals: [], timeouts: [] };
+  const p = { posts: [], alerts: [], confirms: [], confirmAnswer: true, online, server, intervals: [], timeouts: [], exports: [], files: [] };
   const dom = new JSDOM(HTML, {
     url: 'https://example.test/', runScripts: 'dangerously', pretendToBeVisual: true,
     beforeParse(w) {
@@ -25,6 +25,9 @@ async function open(t, { online = true, storage = {}, server = async () => reply
       if (brokenStorage) w.Storage.prototype.setItem = () => { throw new Error('QuotaExceeded'); };
       w.alert = m => p.alerts.push(m);
       w.confirm = m => { p.confirms.push(m); return p.confirmAnswer; };
+      w.URL.createObjectURL = blob => { p.files.push({ blob }); return 'blob:x'; };
+      w.URL.revokeObjectURL = () => {};
+      w.HTMLAnchorElement.prototype.click = function () { p.files.at(-1).name = this.download; };
       w.scrollTo = () => {};
       w.Element.prototype.scrollIntoView = () => {};
       w.setInterval = (fn, ms) => { p.intervals.push({ fn, ms }); return p.intervals.length; };
@@ -40,6 +43,7 @@ async function open(t, { online = true, storage = {}, server = async () => reply
           p.posts.push({ url, opts, body: JSON.parse(opts.body) });
           return p.server(p.posts.at(-1).body, opts);
         }
+        if (String(url).includes('action=export')) { p.exports.push(String(url)); return p.exportServer(); }
         return reply({ ok: true, options });
       };
     }
@@ -300,4 +304,69 @@ test('越南文翻譯沒有漏掉任何一個 key', async t => {
   const p = await open(t);
   const { zh, vi } = p.w.eval('T');
   assert.deepEqual(Object.keys(vi).sort(), Object.keys(zh).sort());
+});
+
+const EXPORT_ROWS = [
+  ['503A', 'A170', 'CM', 'U', 7.9, 3, 0.6, 24.3, '', '2026/09/30 08:01'],
+  ['503a', 'A170', '2F', 'U', 0.1, 1, 0, 0.1, 'a<b&c', '2026/09/30 09:00'],
+  ['255B', 'D000', 'GN', 'U', 5, 1, 0, 5, '', '2026/10/01 09:00']
+];
+async function runExport(p, from, to) {
+  p.$('#btnOpenExport').click();
+  if (from !== undefined) { p.$('#expFrom').value = from; p.$('#expTo').value = to; }
+  p.$('#btnExport').click(); await tick(30);
+}
+const readBlob = (p, blob) => new Promise(r => { const f = new p.w.FileReader(); f.onload = () => r(Buffer.from(f.result).toString('utf8')); f.readAsArrayBuffer(blob); });
+
+test('匯出：帶著日期去要資料，下載 Excel，有明細和依規格＋顏色的彙總', async t => {
+  const p = await open(t);
+  p.exportServer = async () => reply({ ok: true, rows: EXPORT_ROWS, unreadable: 0 });
+  await runExport(p, '2026-09-30', '2026-10-01');
+  assert.match(p.exports[0], /from=2026-09-30&to=2026-10-01/);
+  assert.equal(p.files.length, 1);
+  assert.match(p.files[0].name, /2026-09-30_2026-10-01\.xlsx$/);
+  const x = await readBlob(p, p.files[0].blob);
+  const [detail, summary] = x.match(/<sheetData>.*?<\/sheetData>/gs);
+  const cells = s => [...s.matchAll(/<row[^>]*>(.*?)<\/row>/gs)].map(r => [...r[1].matchAll(/<(?:v|t)[^>]*>(.*?)<\/(?:v|t)>/g)].map(c => c[1]));
+  assert.equal(cells(detail).length, 4);
+  assert.ok(detail.includes('a&lt;b&amp;c'));
+  assert.deepEqual(cells(summary), [['規格', '顏色', '總卷數'], ['255B', 'D000', '5'], ['503A', 'A170', '24.4'], ['合計', '29.4']]);
+  assert.match(p.$('#expMsg').textContent, /3 筆.*2026\/09\/30.*2026\/10\/01/s);
+});
+
+test('匯出：沒資料、日期不對、離線、伺服器錯誤都有說明，不下載空檔', async t => {
+  const p = await open(t);
+  p.exportServer = async () => reply({ ok: true, rows: [], unreadable: 0 });
+  await runExport(p, '2026-01-01', '2026-01-02');
+  assert.match(p.$('#expMsg').textContent, /沒有/);
+  await runExport(p, '2026-01-03', '2026-01-02');
+  assert.match(p.$('#expMsg').textContent, /日期/);
+  assert.equal(p.exports.length, 1);
+  p.exportServer = async () => reply({ ok: false, code: 'SERVER', error: '壞了' });
+  await runExport(p, '2026-01-01', '2026-01-02');
+  assert.match(p.$('#expMsg').textContent, /壞了/);
+  p.setOnline(false);
+  await runExport(p, '2026-01-01', '2026-01-02');
+  assert.match(p.$('#expMsg').textContent, /網路/);
+  assert.equal(p.files.length, 0);
+  assert.equal(p.$('#btnExport').disabled, false);
+});
+
+test('匯出：有看不懂時間的資料要提醒，不默默漏掉', async t => {
+  const p = await open(t);
+  p.exportServer = async () => reply({ ok: true, rows: EXPORT_ROWS, unreadable: 2 });
+  await runExport(p, '2026-09-30', '2026-10-01');
+  assert.match(p.$('#expMsg').textContent, /2 筆.*時間/);
+});
+
+test('匯出：越南文介面和檔案都沒有中文', async t => {
+  const p = await open(t);
+  p.$('#langBtn').click();
+  p.exportServer = async () => reply({ ok: true, rows: EXPORT_ROWS, unreadable: 1 });
+  await runExport(p, '2026-09-30', '2026-10-01');
+  const seen = [p.$('#expMsg').textContent, p.files[0].name, await readBlob(p, p.files[0].blob)];
+  p.exportServer = async () => reply({ ok: false, error: '壞了' });
+  await runExport(p, '2026-09-30', '2026-10-01');
+  seen.push(p.$('#expMsg').textContent, p.$('#exportBox').textContent);
+  assert.deepEqual(seen.filter(s => CJK.test(s)), []);
 });

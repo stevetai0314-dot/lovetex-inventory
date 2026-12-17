@@ -115,6 +115,16 @@
   .btn-submit { background: var(--primary); }
   .btn:active, .icon-btn:active, .btn-del:active { transform: scale(.97); }
 
+  /* 匯出 */
+  .link-btn { display: block; margin: 18px auto 0; padding: 10px 16px; font-size: 15px; background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--text); }
+  .overlay { display: none; position: fixed; inset: 0; z-index: 1500; background: rgba(0,0,0,.5); align-items: center; justify-content: center; padding: 16px; }
+  .overlay.show { display: flex; }
+  .box { width: 100%; max-width: 380px; background: var(--card); border-radius: 12px; padding: 18px; }
+  .box .btns { margin-top: 16px; }
+  .btn-close { background: #6c757d; }
+  .btn:disabled { opacity: .5; }
+  #expMsg { margin: 14px 0 0; font-size: 15px; white-space: pre-line; overflow-wrap: anywhere; }
+
   .toast {
     position: fixed; left: 50%; bottom: 190px; transform: translateX(-50%); z-index: 2000;
     background: rgba(0,0,0,.85); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 15px;
@@ -154,6 +164,20 @@
 <div class="details">
   <div class="section-title" data-i18n="section_detail">盤點詳情</div>
   <div id="cards"></div>
+  <button id="btnOpenExport" class="link-btn" type="button" data-i18n="btn_open_export">📥 匯出盤點資料</button>
+</div>
+
+<div id="exportBox" class="overlay">
+  <div class="box">
+    <div class="section-title" data-i18n="btn_open_export">📥 匯出盤點資料</div>
+    <div class="field"><label for="expFrom" data-i18n="label_from">開始日期</label><input id="expFrom" class="input" type="date"></div>
+    <div class="field"><label for="expTo" data-i18n="label_to">結束日期</label><input id="expTo" class="input" type="date"></div>
+    <p id="expMsg"></p>
+    <div class="btns">
+      <button id="btnCloseExport" class="btn btn-close" type="button" data-i18n="btn_close">關閉</button>
+      <button id="btnExport" class="btn btn-submit" type="button" data-i18n="btn_export">下載 Excel</button>
+    </div>
+  </div>
 </div>
 
 <div class="footer">
@@ -227,6 +251,14 @@ const T = {
     msg_storage_fail: '⚠️ 此瀏覽器無法在手機存資料，未上傳前請勿關閉頁面！',
     status_synced: '已同步', status_pending: '待上傳', status_syncing: '上傳中', status_offline: '離線',
     banner_offline: '📴 目前離線：資料會先存在手機，有網路後自動上傳。',
+    btn_open_export: '📥 匯出盤點資料', btn_export: '下載 Excel', btn_close: '關閉',
+    label_from: '開始日期', label_to: '結束日期', label_note: '備註', label_time: '盤點時間', label_sum: '合計',
+    sheet_detail: '明細', sheet_summary: '彙總', file_name: '盤點',
+    msg_exp_range: '日期不對：請填開始和結束日期，開始不能晚於結束',
+    msg_exp_loading: '讀取中…', msg_exp_none: '這段期間沒有盤點資料',
+    msg_exp_done: '✅ 已下載 {n} 筆\n盤點日期：{d}',
+    msg_exp_unreadable: '⚠️ 試算表有 {n} 筆看不懂盤點時間，沒有放進檔案',
+    msg_exp_fail: '⚠️ 匯出失敗：', msg_exp_network: '連不上網路，請稍後再試',
     lang_toggle: '🇻🇳'
   },
   vi: {
@@ -252,6 +284,14 @@ const T = {
     msg_storage_fail: '⚠️ Trình duyệt không lưu được dữ liệu, đừng đóng trang khi chưa tải lên!',
     status_synced: 'Đã đồng bộ', status_pending: 'Chờ gửi', status_syncing: 'Đang gửi', status_offline: 'Mất mạng',
     banner_offline: '📴 Đang mất mạng: dữ liệu được lưu trên máy và tự tải lên khi có mạng.',
+    btn_open_export: '📥 Xuất dữ liệu kiểm kho', btn_export: 'Tải Excel', btn_close: 'Đóng',
+    label_from: 'Từ ngày', label_to: 'Đến ngày', label_note: 'Ghi chú', label_time: 'Thời gian kiểm', label_sum: 'Tổng cộng',
+    sheet_detail: 'Chi tiết', sheet_summary: 'Tổng hợp', file_name: 'kiem-kho',
+    msg_exp_range: 'Ngày không đúng: hãy điền cả hai ngày, từ ngày không được sau đến ngày',
+    msg_exp_loading: 'Đang tải…', msg_exp_none: 'Không có dữ liệu kiểm kho trong khoảng này',
+    msg_exp_done: '✅ Đã tải {n} dòng\nNgày kiểm: {d}',
+    msg_exp_unreadable: '⚠️ Có {n} dòng không đọc được thời gian kiểm, không đưa vào file',
+    msg_exp_fail: '⚠️ Xuất thất bại: ', msg_exp_network: 'Không có mạng, hãy thử lại sau',
     lang_toggle: '🇹🇼'
   }
 };
@@ -322,6 +362,10 @@ async function sendOne(item) {
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(item)
   });
+  return readReply(res);
+}
+
+async function readReply(res) {
   let data;
   try { data = await res.json(); }
   catch (e) {
@@ -386,6 +430,9 @@ function bindEvents() {
   $('btnSubmit').onclick = submitForm;
   $('langBtn').onclick = () => { lang = lang === 'zh' ? 'vi' : 'zh'; LS.set(K.lang, lang); applyLanguage(); renderStatus(); };
   $('themeBtn').onclick = () => { theme = theme === 'light' ? 'dark' : 'light'; LS.set(K.theme, theme); applyTheme(); };
+  $('btnOpenExport').onclick = openExport;
+  $('btnCloseExport').onclick = () => $('exportBox').classList.remove('show');
+  $('btnExport').onclick = runExport;
   $('syncPill').onclick = () => { netDown = false; flushQueue(); };
 
   document.addEventListener('input', e => {
@@ -578,6 +625,93 @@ function clearForm() {
   LS.set(K.draft, collectForm());
   updateStats();
   window.scrollTo(0, 0);
+}
+
+/* ---------- 匯出 Excel ---------- */
+function openExport() {
+  // 預設最近 10 天：月底盤點、月初來要資料時剛好涵蓋
+  const day = back => { const d = new Date(); d.setDate(d.getDate() - back); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+  if (!$('expFrom').value) $('expFrom').value = day(10);
+  if (!$('expTo').value) $('expTo').value = day(0);
+  $('expMsg').textContent = '';
+  $('exportBox').classList.add('show');
+}
+
+async function runExport() {
+  const from = $('expFrom').value, to = $('expTo').value;
+  const say = m => { $('expMsg').textContent = m; };
+  if (!from || !to || from > to) { say(t('msg_exp_range')); return; }
+  $('btnExport').disabled = true; say(t('msg_exp_loading'));
+  try {
+    const { rows, unreadable } = await readReply(await fetchWithTimeout(`${API_URL}?action=export&from=${from}&to=${to}`, {}, 60000));
+    const warn = unreadable ? '\n' + t('msg_exp_unreadable').replace('{n}', unreadable) : '';
+    if (!rows.length) { say(t('msg_exp_none') + warn); return; }
+    download(makeXlsx(exportSheets(rows)), `${t('file_name')}_${from}_${to}.xlsx`);
+    const days = [...new Set(rows.map(r => r[9].slice(0, 10)))].sort().join('、');
+    say(t('msg_exp_done').replace('{n}', rows.length).replace('{d}', lang === 'vi' ? days.replace(/、/g, ', ') : days) + warn);
+  } catch (e) {
+    say(t('msg_exp_fail') + (e.server ? e.message : t('msg_exp_network')));
+  } finally {
+    $('btnExport').disabled = false;
+  }
+}
+
+function exportSheets(rows) {
+  const sums = new Map();
+  rows.forEach(r => {
+    // 舊資料大小寫混用，彙總時視為同一種
+    const spec = String(r[0]).trim().toUpperCase(), color = String(r[1]).trim().toUpperCase(), key = spec + '\n' + color;
+    sums.set(key, [spec, color, round2((sums.get(key)?.[2] || 0) + (Number(r[7]) || 0))]);
+  });
+  const list = [...sums.values()].sort((a, b) => a[0].localeCompare(b[0], 'en', { numeric: true }) || a[1].localeCompare(b[1]));
+  const heads = ['label_spec', 'label_color', 'label_area', 'label_staff', 'label_pcs', 'label_pallet', 'label_rem', 'label_total', 'label_note', 'label_time'];
+  return [
+    { name: t('sheet_detail'), widths: [14, 10, 12, 12, 12, 10, 10, 10, 16, 18], rows: [heads.map(t), ...rows] },
+    { name: t('sheet_summary'), widths: [14, 10, 12], rows: [[t('label_spec'), t('label_color'), t('label_total')], ...list, [t('label_sum'), '', round2(list.reduce((s, r) => s + r[2], 0))]] }
+  ];
+}
+
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+// xlsx 就是一個裝著 XML 的 zip；這裡用不壓縮的 zip，不必載入外部套件
+function makeXlsx(sheets) {
+  const esc = s => String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const cell = v => v === '' || v == null ? '<c/>' : typeof v === 'number' ? `<c><v>${v}</v></c>` : `<c t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
+  const X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', PK = 'http://schemas.openxmlformats.org/package/2006';
+  const SM = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', CT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+  const files = {
+    '[Content_Types].xml': `${X}<Types xmlns="${PK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="${CT}sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${CT}worksheet+xml"/>`).join('')}</Types>`,
+    '_rels/.rels': `${X}<Relationships xmlns="${PK}/relationships"><Relationship Id="rId1" Type="${OD}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `${X}<workbook xmlns="${SM}" xmlns:r="${OD}"><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `${X}<Relationships xmlns="${PK}/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${OD}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`
+  };
+  sheets.forEach((s, i) => {
+    files[`xl/worksheets/sheet${i + 1}.xml`] = `${X}<worksheet xmlns="${SM}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${s.widths.map((w, j) => `<col min="${j + 1}" max="${j + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${s.rows.map(r => `<row>${r.map(cell).join('')}</row>`).join('')}</sheetData></worksheet>`;
+  });
+
+  const crcTable = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+  const crc32 = b => { let c = 0xFFFFFFFF; for (const x of b) c = crcTable[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  const le = (...pairs) => { const b = []; for (const [v, n] of pairs) for (let i = 0; i < n; i++) b.push((v >>> (8 * i)) & 255); return new Uint8Array(b); };
+  const utf8 = s => Uint8Array.from(unescape(encodeURIComponent(s)), c => c.charCodeAt(0));
+  const body = [], dir = [];
+  let offset = 0, dirSize = 0;
+  for (const [name, text] of Object.entries(files)) {
+    const n = utf8(name), d = utf8(text);
+    const common = [[20, 2], [0x0800, 2], [0, 2], [0, 2], [0x21, 2], [crc32(d), 4], [d.length, 4], [d.length, 4], [n.length, 2], [0, 2]];
+    const local = le([0x04034b50, 4], ...common);
+    const central = le([0x02014b50, 4], [20, 2], ...common, [0, 2], [0, 2], [0, 2], [0, 4], [offset, 4]);
+    body.push(local, n, d); dir.push(central, n);
+    offset += local.length + n.length + d.length; dirSize += central.length + n.length;
+  }
+  const count = Object.keys(files).length;
+  const end = le([0x06054b50, 4], [0, 2], [0, 2], [count, 2], [count, 2], [dirSize, 4], [offset, 4], [0, 2]);
+  return new Blob([...body, ...dir, end], { type: CT + 'sheet' });
 }
 
 /* ---------- 提示 ---------- */

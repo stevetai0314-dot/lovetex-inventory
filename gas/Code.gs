@@ -2,6 +2,7 @@
  * 盤點系統 - 後端（Apps Script，只當 API 用；前端放 GitHub Pages）
  *
  * GET  ?action=options  → 回傳 規格/顏色/儲區/盤點員 清單
+ * GET  ?action=export&from=2026-09-30&to=2026-10-01 → 回傳該段期間的盤點紀錄（含頭尾兩天）
  * POST body(JSON 字串)  → 寫入盤點紀錄
  *
  * 重點：
@@ -22,9 +23,10 @@ const ID_COL = HEADERS.indexOf('提交ID') + 1; // 12
 
 function doGet(e) {
   const action = e && e.parameter && e.parameter.action;
-  if (action !== 'options') return json_({ ok: false, error: 'unknown action' });
   try {
-    return json_({ ok: true, options: getOptions_() });
+    if (action === 'options') return json_({ ok: true, options: getOptions_() });
+    if (action === 'export') return json_(exportRecords_(e.parameter.from, e.parameter.to));
+    return json_({ ok: false, error: 'unknown action' });
   } catch (err) {
     return fail_(err);
   }
@@ -54,6 +56,39 @@ function readList_(ss, sheetName) {
   const values = sh.getRange(1, 1, sh.getLastRow(), 1).getDisplayValues().map(r => String(r[0]).trim());
   if (LIST_TITLES.includes(values[0])) values.shift();
   return [...new Set(values.filter(Boolean))];
+}
+
+function exportRecords_(from, to) {
+  const ymd = /^\d{4}-\d{2}-\d{2}$/;
+  if (!ymd.test(from) || !ymd.test(to) || from > to) throw coded_('BAD_DATA', '日期區間不對');
+  const first = from.replace(/-/g, '/'), last = to.replace(/-/g, '/');
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(SHEET_RECORD);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, rows: [], unreadable: 0 };
+
+  const tz = ss.getSpreadsheetTimeZone();
+  let unreadable = 0;
+  const rows = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, 10).getValues().forEach(r => {
+    if (r.every(v => v === '')) return;
+    const time = timeText_(r[9], tz);
+    if (!time) { unreadable++; return; }
+    const day = time.slice(0, 10);
+    if (day >= first && day <= last) rows.push([...r.slice(0, 9), time]);
+  });
+  return { ok: true, rows, unreadable };
+}
+
+// 統一成 yyyy/MM/dd HH:mm。新資料是日期格式；舊資料是文字，如「2026/9/30 下午 3:06:57」
+function timeText_(v, tz) {
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, tz, 'yyyy/MM/dd HH:mm');
+  const m = String(v).match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})\s*(上午|下午)?\s*(\d{1,2}):(\d{2})/);
+  if (!m) return '';
+  let hour = Number(m[5]);
+  if (m[4]) hour = hour % 12 + (m[4] === '下午' ? 12 : 0);
+  const two = n => String(n).padStart(2, '0');
+  return `${m[1]}/${two(m[2])}/${two(m[3])} ${two(hour)}:${m[6]}`;
 }
 
 function saveRecords_(payload) {

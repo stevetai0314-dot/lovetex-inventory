@@ -1,6 +1,6 @@
 // 盤點系統 Service Worker：讓頁面在沒網路時也能打開
 // 更新前端後，把版本號 +1，手機下次連網會自動換新版
-const CACHE = 'inventory-v4';
+const CACHE = 'inventory-v5';
 const SHELL = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', e => {
