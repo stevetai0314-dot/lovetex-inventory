@@ -56,7 +56,7 @@ repo 頁面 →「Settings」→ 左邊「Pages」→ Source 選「Deploy from a
 
 ## 更新前端
 
-每次改 `index.html`、`manifest.json` 或 `icon.svg`，**把 `sw.js` 的 `CACHE` 版本號加 1**（例如 `inventory-v3` → `inventory-v4`），再推上 GitHub。手機下次連網打開時會換成新版。
+每次改 `index.html`、`manifest.json` 或 `icon.svg`，**把 `sw.js` 的 `CACHE` 版本號加 1**（例如 `inventory-v4` → `inventory-v5`），再推上 GitHub。手機下次連網打開時會換成新版。
 
 ## 試算表
 
