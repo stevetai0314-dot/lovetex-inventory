@@ -138,7 +138,8 @@ test('缺欄位或數量不對：回 ok:false，而且一列都不寫', () => {
     第二項缺顏色: payload({ details: [detail(), detail({ color: ' ' })] }),
     缺每棧板卷數: payload({ details: [detail({ pcsPerPallet: undefined })] }),
     棧板數空白: payload({ details: [detail({ palletQty: '' })] }),
-    小數: payload({ details: [detail({ pcsPerPallet: 7.9 })] }),
+    棧板數是小數: payload({ details: [detail({ palletQty: 1.5 })] }),
+    小數超過兩位: payload({ details: [detail({ pcsPerPallet: '1.234' })] }),
     負數: payload({ details: [detail({ remQty: -1 })] }),
     不是JSON: '{壞掉'
   };
@@ -150,6 +151,14 @@ test('缺欄位或數量不對：回 ok:false，而且一列都不寫', () => {
     assert.equal(res.code, 'BAD_DATA', name);
     assert.equal(sh.rows.length, 1, name);
   }
+});
+
+test('每棧板卷數、餘數可以是小數，總卷數沒有浮點誤差', () => {
+  const sh = new Sheet([HEADERS]);
+  const details = [detail({ pcsPerPallet: 7.9, palletQty: 3, remQty: 0.6 }), detail({ pcsPerPallet: '4,2', palletQty: 1, remQty: '0,1' })];
+  assert.equal(load({ 盤點紀錄: sh }).post(payload({ details })).ok, true);
+  assert.deepEqual(sh.rows[1].slice(4, 8), [7.9, 3, 0.6, 24.3]);
+  assert.deepEqual(sh.rows[2].slice(4, 8), [4.2, 1, 0.1, 4.3]);
 });
 
 test('餘數空白視為 0', () => {

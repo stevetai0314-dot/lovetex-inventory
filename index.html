@@ -188,9 +188,9 @@
       </div>
     </div>
     <div class="qty">
-      <div><label class="required" data-i18n="label_pcs">每棧板卷數</label><input class="num pcs" type="number" min="0" inputmode="numeric" pattern="[0-9]*"></div>
+      <div><label class="required" data-i18n="label_pcs">每棧板卷數</label><input class="num pcs" type="text" inputmode="decimal"></div>
       <div><label class="required" data-i18n="label_pallet">棧板數</label><input class="num pallet" type="number" min="0" inputmode="numeric" pattern="[0-9]*"></div>
-      <div><label data-i18n="label_rem">餘數</label><input class="num rem" type="number" min="0" inputmode="numeric" pattern="[0-9]*"></div>
+      <div><label data-i18n="label_rem">餘數</label><input class="num rem" type="text" inputmode="decimal"></div>
       <div class="total"><small data-i18n="label_total">總卷數</small><b class="sum">0</b></div>
     </div>
   </div>
@@ -212,7 +212,8 @@ const T = {
     msg_at_least_one: '至少保留一項！',
     msg_required_fields: '請填寫儲區和盤點員！',
     msg_missing_fields: '缺少必填欄位',
-    msg_bad_number: '數量必須是 0 以上的整數',
+    msg_bad_int: '棧板數必須是 0 以上的整數',
+    msg_bad_qty: '卷數必須是 0 以上的數字，小數最多兩位',
     msg_not_in_list: '以下內容不在清單中，確定要提交嗎？',
     msg_confirm_delete: '確定刪除這一項？',
     msg_queued: '✅ 已儲存，上傳中…',
@@ -236,7 +237,8 @@ const T = {
     msg_at_least_one: 'Phải giữ lại ít nhất một mục!',
     msg_required_fields: 'Vui lòng điền khu vực và nhân viên kiểm!',
     msg_missing_fields: 'Thiếu trường bắt buộc',
-    msg_bad_number: 'Số lượng phải là số nguyên từ 0 trở lên',
+    msg_bad_int: 'Số pallet phải là số nguyên từ 0 trở lên',
+    msg_bad_qty: 'Số cuộn phải là số từ 0 trở lên, tối đa 2 chữ số thập phân',
     msg_not_in_list: 'Các giá trị sau không có trong danh sách, vẫn gửi?',
     msg_confirm_delete: 'Xóa mục này?',
     msg_queued: '✅ Đã lưu, đang tải lên…',
@@ -448,16 +450,21 @@ function removeCard(card) {
 
 function renumber() { cards().forEach((c, i) => c.querySelector('.card-no').textContent = itemLabel(i + 1)); }
 
+// 越南習慣用逗號當小數點，「4,2」和「4.2」都收；「1.234」可能是一千多，不猜，直接擋下
+const QTY = /^\d+([.,]\d{1,2})?$/;
+const toQty = v => QTY.test(v) ? Number(v.replace(',', '.')) : 0;
+const round2 = n => Math.round(n * 100) / 100;
+
 function calc(card) {
-  const n = s => Number(card.querySelector(s).value) || 0;
-  card.querySelector('.sum').textContent = n('.pcs') * n('.pallet') + n('.rem');
+  const n = s => toQty(card.querySelector(s).value.trim());
+  card.querySelector('.sum').textContent = round2(n('.pcs') * n('.pallet') + n('.rem'));
   updateStats();
 }
 
 function updateStats() {
   const list = cards();
   $('statItems').textContent = list.length;
-  $('statRolls').textContent = list.reduce((s, c) => s + (Number(c.querySelector('.sum').textContent) || 0), 0);
+  $('statRolls').textContent = round2(list.reduce((s, c) => s + (Number(c.querySelector('.sum').textContent) || 0), 0));
 }
 
 /* ---------- 語言 / 主題 ---------- */
@@ -516,27 +523,28 @@ function submitForm() {
 
   const list = cards();
   const details = [], bad = [], unknown = [];
-  const isBadNum = x => x !== '' && !/^\d+$/.test(x);
+  const isBadNum = (k, x) => x !== '' && !(k === 'pallet' ? /^\d+$/ : QTY).test(x);
 
   f.items.forEach((it, i) => {
     const c = list[i], miss = [], wrong = [];
     if (!it.spec) miss.push('.spec');
     if (!it.color) miss.push('.color');
     for (const k of ['pcs', 'pallet', 'rem']) {
-      // 打「4,2」時瀏覽器會給空字串，要看 badInput 才不會把它當成沒填
-      if (c.querySelector('.' + k).validity.badInput || isBadNum(it[k])) wrong.push('.' + k);
+      // number 欄位打了讀不懂的內容會給空字串，要看 badInput 才不會把它當成沒填
+      if (c.querySelector('.' + k).validity.badInput || isBadNum(k, it[k])) wrong.push('.' + k);
       else if (it[k] === '' && k !== 'rem') miss.push('.' + k);
     }
     if (miss.length || wrong.length) {
       [...miss, ...wrong].forEach(s => c.querySelector(s).classList.add('invalid'));
       if (miss.length) bad.push(`${itemLabel(i + 1)} ${t('msg_missing_fields')}`);
-      if (wrong.length) bad.push(`${itemLabel(i + 1)} ${t('msg_bad_number')}`);
+      if (wrong.includes('.pallet')) bad.push(`${itemLabel(i + 1)} ${t('msg_bad_int')}`);
+      if (wrong.some(s => s !== '.pallet')) bad.push(`${itemLabel(i + 1)} ${t('msg_bad_qty')}`);
       return;
     }
 
     if (notInList('spec', it.spec)) unknown.push(`${itemLabel(i + 1)} ${t('label_spec')}: ${it.spec}`);
     if (notInList('color', it.color)) unknown.push(`${itemLabel(i + 1)} ${t('label_color')}: ${it.color}`);
-    details.push({ spec: it.spec, color: it.color, pcsPerPallet: Number(it.pcs), palletQty: Number(it.pallet), remQty: Number(it.rem) || 0 });
+    details.push({ spec: it.spec, color: it.color, pcsPerPallet: toQty(it.pcs), palletQty: Number(it.pallet), remQty: toQty(it.rem) });
   });
 
   if (bad.length) { alert(bad.join('\n')); return; }

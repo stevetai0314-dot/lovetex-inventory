@@ -215,10 +215,13 @@ test('必填與數量檢查；餘數可空白，0 可以', async t => {
     p.fill(bad); p.submit();
   }
   assert.equal(p.alerts.length, 6);
-  for (const bad of [{ pcs: '7.9' }, { pallet: '-1' }, { rem: '0.6' }]) {
+  for (const [bad, msg] of [
+    [{ pallet: '1.5' }, /棧板數.*整數/], [{ pallet: '-1' }, /整數/],
+    [{ pcs: '-1' }, /小數/], [{ pcs: '1.234' }, /小數/], [{ rem: '1.200,5' }, /小數/], [{ rem: 'abc' }, /小數/]
+  ]) {
     p.alerts.length = 0;
     p.fill(bad); p.submit();
-    assert.match(p.alerts[0], /整數/, JSON.stringify(bad));
+    assert.match(p.alerts[0], msg, JSON.stringify(bad));
   }
   await tick();
   assert.equal(p.posts.length, 0);
@@ -226,10 +229,23 @@ test('必填與數量檢查；餘數可空白，0 可以', async t => {
   assert.equal(p.posts[0].body.details[0].remQty, 0);
 });
 
-test('餘數打成 4,2 這類瀏覽器讀不懂的內容 → 擋下，不當成空白', async t => {
+test('小數用點或逗號都可以，總卷數沒有浮點誤差', async t => {
+  const p = await open(t);
+  p.fill({ pcs: '7.9', pallet: '3', rem: '0,6' });
+  assert.equal(p.$('#cards .sum').textContent, '24.3');
+  p.$('#btnAdd').click();
+  const second = p.d.querySelectorAll('#cards .card')[1];
+  for (const [c, v] of [['spec', '255B'], ['color', 'A990'], ['pcs', '0.1'], ['pallet', '1'], ['rem', '0.1']]) p.type(second.querySelector('.' + c), v);
+  assert.equal(p.$('#statRolls').textContent, '24.5');
+  p.submit(); await tick();
+  const { pcsPerPallet, palletQty, remQty } = p.posts[0].body.details[0];
+  assert.deepEqual([pcsPerPallet, palletQty, remQty], [7.9, 3, 0.6]);
+});
+
+test('棧板數打了瀏覽器讀不懂的內容 → 擋下，不當成空白', async t => {
   const p = await open(t);
   p.fill();
-  Object.defineProperty(p.$('#cards .rem'), 'validity', { value: { badInput: true } });
+  Object.defineProperty(p.$('#cards .pallet'), 'validity', { value: { badInput: true } });
   p.submit(); await tick();
   assert.equal(p.posts.length, 0);
   assert.match(p.alerts[0], /整數/);
@@ -237,9 +253,10 @@ test('餘數打成 4,2 這類瀏覽器讀不懂的內容 → 擋下，不當成�
 
 test('數量欄叫出數字鍵盤', async t => {
   const p = await open(t);
-  const nums = [...p.d.querySelectorAll('#cards .num')];
-  assert.equal(nums.length, 3);
-  nums.forEach(n => assert.equal(n.getAttribute('inputmode'), 'numeric'));
+  const mode = c => p.$('#cards ' + c).getAttribute('inputmode');
+  assert.deepEqual(['.pcs', '.pallet', '.rem'].map(mode), ['decimal', 'numeric', 'decimal']);
+  // number 欄位遇到逗號會讀成空字串，所以可填小數的欄位要用 text
+  assert.equal(p.$('#cards .pcs').type, 'text');
 });
 
 test('5. 越南文介面沒有任何中文字（畫面、標題、placeholder、alert、confirm、toast）', async t => {
@@ -258,7 +275,7 @@ test('5. 越南文介面沒有任何中文字（畫面、標題、placeholder、
   p.$('#cards .btn-del').click();                    // 只剩一項
   p.submit();                                        // 沒填儲區
   p.fill({ spec: '' }); p.submit();                  // 缺欄位
-  p.fill({ rem: '0.5' }); p.submit();                // 不是整數
+  p.fill({ rem: 'x', pallet: '0.5' }); p.submit();   // 數量不對
   p.fill({ area: 'Cm' }); p.submit(); snap(); await tick(); snap();   // 確認 → 上傳成功
   for (const res of [{ ok: false, code: 'BAD_DATA', error: '資料格式錯誤' }, { ok: false, code: 'BUSY', error: '鎖定逾時' }, { ok: false, error: '未知錯誤' }]) {
     p.server = async () => reply(res);

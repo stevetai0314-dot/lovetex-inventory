@@ -75,13 +75,13 @@ function saveRecords_(payload) {
     const uploadedAt = new Date();
 
     const rows = payload.details.map(d => {
-      const pcs = toInt_(d.pcsPerPallet);
+      const pcs = toQty_(d.pcsPerPallet);
       const pallet = toInt_(d.palletQty);
-      const rem = toInt_(d.remQty || 0);
+      const rem = toQty_(d.remQty || 0);
       return [
         String(d.spec).trim(), String(d.color).trim(),
         String(payload.main.area).trim(), String(payload.main.staff).trim(),
-        pcs, pallet, rem, pcs * pallet + rem,
+        pcs, pallet, rem, Math.round((pcs * pallet + rem) * 100) / 100,
         String(d.note || ''),
         countedAt, uploadedAt, String(payload.id)
       ];
@@ -140,13 +140,18 @@ function checkPayload_(p) {
     const no = '第 ' + (i + 1) + ' 項';
     if (!d || empty(d.spec)) throw bad(no + '缺少規格');
     if (empty(d.color)) throw bad(no + '缺少顏色');
-    if (isNaN(toInt_(d.pcsPerPallet))) throw bad(no + '每棧板卷數不對');
+    if (isNaN(toQty_(d.pcsPerPallet))) throw bad(no + '每棧板卷數不對');
     if (isNaN(toInt_(d.palletQty))) throw bad(no + '棧板數不對');
-    if (!empty(d.remQty) && isNaN(toInt_(d.remQty))) throw bad(no + '餘數不對');
+    if (!empty(d.remQty) && isNaN(toQty_(d.remQty))) throw bad(no + '餘數不對');
   });
 }
 
-// 只接受 0 以上的整數，其他一律 NaN
+// 每棧板卷數、餘數：0 以上，最多兩位小數，小數點可用「.」或「,」；其他一律 NaN
+function toQty_(v) {
+  return /^\d+([.,]\d{1,2})?$/.test(String(v)) ? Number(String(v).replace(',', '.')) : NaN;
+}
+
+// 棧板數：只接受 0 以上的整數，其他一律 NaN
 function toInt_(v) {
   return /^\d+$/.test(String(v)) ? Number(v) : NaN;
 }
